@@ -2982,7 +2982,12 @@ through =~/org/todo.org= and get refiled from there.
 =Meta-James/godot-template= otherwise, into =~/games/<dir>=. It then drops the
 template's history, runs the template's own =scripts/init-project.sh <Name>=,
 and starts a fresh repository with Git LFS enabled locally. The template's
-=.gitattributes= is already in place, so LFS covers the first commit.
+=.gitattributes= is already in place, so LFS covers the first commit. The
+branch is =main=, because the template's CI only runs on pushes to =main=.
+
+The new game then opens as its own project in its own workspace, with
+=design/gdd.org= on the left and a new Claude Code session on the right.
+=M-x my/godot-open-workspace= gives an existing game the same layout.
 
 #+begin_src emacs-lisp
 (defvar my/godot-template-repo "git@github.com:Meta-James/godot-template.git"
@@ -2998,6 +3003,21 @@ and starts a fresh repository with Git LFS enabled locally. The template's
       (unless (eql status 0)
         (error "%s %s failed (%s): %s" program (string-join args " ")
                status (string-trim (buffer-string)))))))
+
+(defun my/godot-open-workspace (root)
+  "Open game ROOT in its own workspace: GDD on the left, new Claude on the right."
+  (interactive (list (my/godot-root)))
+  (let* ((root (file-name-as-directory (expand-file-name root)))
+         (default-directory root)
+         ;; Always a separate workspace, and no find-file prompt on the way in.
+         (+workspaces-on-switch-project-behavior t)
+         (+workspaces-switch-project-function #'ignore))
+    (projectile-add-known-project root)
+    (+workspaces-switch-to-project-h root)
+    (delete-other-windows)
+    (find-file (expand-file-name "design/gdd.org" root))
+    ;; Last, so a Claude startup failure still leaves the GDD open.
+    (claude-code-ide)))
 
 (defun my/godot-new-game (dir name)
   "Scaffold game NAME in DIR under `my/godot-games-root' from the template."
@@ -3018,7 +3038,8 @@ and starts a fresh repository with Git LFS enabled locally. The template's
     (delete-directory (expand-file-name ".git" dest) t)
     (let ((default-directory (file-name-as-directory dest)))
       (my/godot--run "bash" "scripts/init-project.sh" name)
-      (my/godot--run "git" "init")
+      ;; The template's CI triggers on pushes to main only.
+      (my/godot--run "git" "init" "-b" "main")
       (my/godot--run "git" "lfs" "install" "--local")
       ;; The template's CI can't see `gamedev-pins', so the pin drift check
       ;; lives here: template `.godot-version' vs. the installed engine.
@@ -3031,8 +3052,8 @@ and starts a fresh repository with Git LFS enabled locally. The template's
           (display-warning 'godot
                            (format "Template pins Godot %s, installed is %s"
                                    want (or have "none"))))))
-    (find-file (expand-file-name "design/gdd.org" dest))
-    (message "Scaffolded %s; reload for it to join the agenda and Vulpea" dest)))
+    (message "Scaffolded %s; reload for it to join the agenda and Vulpea" dest)
+    (my/godot-open-workspace dest)))
 #+end_src
 
 *** The =SPC G= prefix

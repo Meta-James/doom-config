@@ -2642,6 +2642,21 @@ Per-speaker counts: `SPC G w', which runs the template's lint with --words."
         (error "%s %s failed (%s): %s" program (string-join args " ")
                status (string-trim (buffer-string)))))))
 
+(defun my/godot-open-workspace (root)
+  "Open game ROOT in its own workspace: GDD on the left, new Claude on the right."
+  (interactive (list (my/godot-root)))
+  (let* ((root (file-name-as-directory (expand-file-name root)))
+         (default-directory root)
+         ;; Always a separate workspace, and no find-file prompt on the way in.
+         (+workspaces-on-switch-project-behavior t)
+         (+workspaces-switch-project-function #'ignore))
+    (projectile-add-known-project root)
+    (+workspaces-switch-to-project-h root)
+    (delete-other-windows)
+    (find-file (expand-file-name "design/gdd.org" root))
+    ;; Last, so a Claude startup failure still leaves the GDD open.
+    (claude-code-ide)))
+
 (defun my/godot-new-game (dir name)
   "Scaffold game NAME in DIR under `my/godot-games-root' from the template."
   (interactive
@@ -2661,7 +2676,8 @@ Per-speaker counts: `SPC G w', which runs the template's lint with --words."
     (delete-directory (expand-file-name ".git" dest) t)
     (let ((default-directory (file-name-as-directory dest)))
       (my/godot--run "bash" "scripts/init-project.sh" name)
-      (my/godot--run "git" "init")
+      ;; The template's CI triggers on pushes to main only.
+      (my/godot--run "git" "init" "-b" "main")
       (my/godot--run "git" "lfs" "install" "--local")
       ;; The template's CI can't see `gamedev-pins', so the pin drift check
       ;; lives here: template `.godot-version' vs. the installed engine.
@@ -2674,8 +2690,8 @@ Per-speaker counts: `SPC G w', which runs the template's lint with --words."
           (display-warning 'godot
                            (format "Template pins Godot %s, installed is %s"
                                    want (or have "none"))))))
-    (find-file (expand-file-name "design/gdd.org" dest))
-    (message "Scaffolded %s; reload for it to join the agenda and Vulpea" dest)))
+    (message "Scaffolded %s; reload for it to join the agenda and Vulpea" dest)
+    (my/godot-open-workspace dest)))
 
 (map! :leader
       (:prefix ("G" . "game dev")
