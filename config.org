@@ -3208,7 +3208,12 @@ them, and =msgfmt= (gettext) compiles them.
 
 #+begin_src emacs-lisp
 (use-package! po-mode
-  :mode "\\.pot?\\'")
+  :mode "\\.pot?\\'"
+  :init
+  ;; Otherwise opening a file whose header has no PO-Revision-Date, such as the
+  ;; template's en.po, replaces the header with a blank one: no language, and
+  ;; the literal placeholder CHARSET.
+  (setq po-auto-update-file-header nil))
 #+end_src
 
 *** Agent setup: Godot projects with AI integration

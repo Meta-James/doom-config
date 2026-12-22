@@ -2812,7 +2812,12 @@ Per-speaker counts: `SPC G w', which runs the template's lint with --words."
         "You are a game balance analyst. The following is a balance table (an Org table or CSV of stats, costs, rates or curves). Identify dominant or useless options, degenerate combinations, discontinuities and outliers in the progression, and values that break the stated design intent. Show the arithmetic behind each finding and suggest specific numeric changes."))
 
 (use-package! po-mode
-  :mode "\\.pot?\\'")
+  :mode "\\.pot?\\'"
+  :init
+  ;; Otherwise opening a file whose header has no PO-Revision-Date, such as the
+  ;; template's en.po, replaces the header with a blank one: no language, and
+  ;; the literal placeholder CHARSET.
+  (setq po-auto-update-file-header nil))
 
 (defvar +my/external-state-checks
   '("firefox-chrome-install" "desktop-install")
