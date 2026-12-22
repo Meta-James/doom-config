@@ -2260,6 +2260,18 @@ agenda is being drawn. Authorizing is a user-initiated act: do it once via
 
 ;; ;; Open Workspaces and start programs?
 
+(defun my/godot-lsp-drop-declined-h (workspace)
+  "Remove the capabilities Godot declined from WORKSPACE."
+  (let ((caps (lsp--workspace-server-capabilities workspace)))
+    (when (plistp caps)
+      (setf (lsp--workspace-server-capabilities workspace)
+            (cl-loop for (key value) on caps by #'cddr
+                     when value append (list key value))))))
+
+(after! lsp-gdscript
+  (setf (lsp--client-initialized-fn (gethash 'gdscript lsp-clients))
+        #'my/godot-lsp-drop-declined-h))
+
 (after! dape
   (setf (plist-get (alist-get 'godot dape-configs) 'modes)
         '(gdscript-mode gdscript-ts-mode)))

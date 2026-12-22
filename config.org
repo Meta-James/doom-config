@@ -2530,6 +2530,28 @@ block; the pinned binaries and their install scripts are in "Game development
 tooling" at the end of this file. Every command here finds the binaries on
 =PATH= (=godot=, =blender=, =butler=), so nothing hardcodes a version.
 
+*** Features Godot's LSP does not have
+
+lsp-mode is built with plists here, so a JSON =false= and an empty object both
+arrive as =nil=, and lsp-mode reads =nil= as "supported". Godot declines
+several features with =false=. Asking for one anyway logs "Method not found",
+which =textDocument/codeAction= did on every idle moment. Dropping the =nil=
+entries before any buffer opens makes them read as unsupported.
+
+#+begin_src emacs-lisp
+(defun my/godot-lsp-drop-declined-h (workspace)
+  "Remove the capabilities Godot declined from WORKSPACE."
+  (let ((caps (lsp--workspace-server-capabilities workspace)))
+    (when (plistp caps)
+      (setf (lsp--workspace-server-capabilities workspace)
+            (cl-loop for (key value) on caps by #'cddr
+                     when value append (list key value))))))
+
+(after! lsp-gdscript
+  (setf (lsp--client-initialized-fn (gethash 'gdscript lsp-clients))
+        #'my/godot-lsp-drop-declined-h))
+#+end_src
+
 *** Debugging: dape instead of the Godot 3 debugger
 
 Doom's module binds =SPC m d= to gdscript-mode's own debugger, which speaks
