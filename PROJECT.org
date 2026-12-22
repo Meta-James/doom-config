@@ -1529,10 +1529,10 @@ CLOSED: [2026-12-22 Tue]
 - [X] =uv= 0.14.0 and gdtoolkit 4.8.0 installed via pipx. The bpy stubs are
       in a uv venv at =~/.local/share/venvs/bpy-stubs=, because pipx refuses a
       package that ships no executables.
-- [ ] =sudo apt install git-lfs gettext=. Needs James's password, so it has
-      to be run by hand. =SPC G n= calls =git lfs install=, so this blocks
-      scaffolding.
-- [ ] Set the Blender path in Godot's Editor Settings (external state).
+- [X] =sudo apt install git-lfs gettext=. Run by hand; both confirmed on
+      =$PATH= 2026-12-22, so =SPC G n= is unblocked.
+- [X] Set the Blender path in Godot's Editor Settings (external state). It
+      had a literal =~=, which Godot does not expand; now absolute.
 
 ** DONE 8.2 Emacs integration (lane B)
 CLOSED: [2026-12-22 Tue]
