@@ -191,6 +191,27 @@ would make =:tools lsp +booster= meaningful), and =:completion corfu +tng=,
 which rewrites the live-verified TAB precedence contract and needs its own
 decision rather than a line in a sweep.
 
+* Phase 8 — Godot game development (planned)
+:PROPERTIES:
+:ID:       roadmap-phase-8
+:END:
+
+Scoped 2026-12-22 in a grilling session; decision in
+[[id:adr-godot-gamedev][ADR-051]], actionable plan in
+[[id:project-phase-8][PROJECT.org Phase 8]]. Emacs becomes the code, text and
+planning half of a pinned Godot 4.7.x + Blender 5.2 LTS stack, with game design
+documents and tasks inside each game repository and surfaced through the
+existing GTD agenda.
+
+| Sub-phase | Status | Notes |
+|-----------+--------+-------|
+| 8.0 Plan and ADR | Done | ADR-051 |
+| 8.1 Install layer (lane A) | Not started | Pinned, checksum-verified =godot-install= / =blender-install=, system packages |
+| 8.2 Emacs integration (lane B) | Not started | gdscript module, dape, headless LSP, =dialogue-manager-mode=, =SPC G=, GTD hooks, gptel directives, agent blurb |
+| 8.3 Template repository (lane C) | Not started | =Meta-James/godot-template= |
+| 8.4 Documentation (lane D) | Not started | cheatsheet, keybindings, workflows, inventory |
+| 8.5 Integration and live verification | Not started | ADR-051 Validation checklist |
+
 * Future phases (named, not implemented)
 :PROPERTIES:
 :ID:       roadmap-future

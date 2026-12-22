@@ -1491,3 +1491,102 @@ verification. Track progress here, follow the commands there.
   it today.
   - [ ] If the passphrase is remembered, decrypt it once to see what it held,
     then either re-enter that into =pass= or delete the file. Not blocking.
+
+* TODO Phase 8 — Godot game development
+:PROPERTIES:
+:ID:       project-phase-8
+:EFFORT:   16h
+:END:
+
+Decision: [[id:adr-godot-gamedev][ADR-051]]. Roadmap: [[id:roadmap-phase-8][Phase 8]].
+Scoped 2026-12-22.
+
+** Parallel lanes
+
+Work is split into four git worktrees, one per lane. Lanes A and B both edit
+=config.org=, but in disjoint subtrees: A owns the shell-script and pins
+region, B owns the new "Game development" Emacs section and the =init.el=
+module line. They therefore merge without conflicts, in a fixed order:
+A, then B, then D. Lane C is a separate repository, so it never merges into
+this one.
+
+| Lane | Worktree / repo | Owns | Depends on |
+|------+-----------------+------+------------|
+| A | =../doom-wt-install= (branch =godot/install=) | the =gamedev-pins= table, =godot-install=, =blender-install=, =.desktop= entries | — |
+| B | =../doom-wt-emacs= (branch =godot/emacs=) | the =config.org= Game development section and the =init.el= gdscript line | key spec in ADR-051 |
+| C | =~/src/godot-template= (new repo) | everything in the template, including Aseprite Wizard and aseprite-mcp | pins in ADR-051 |
+| D | =../doom-wt-docs= (branch =godot/docs=) | cheatsheet, =docs/ai/keybindings.org=, =docs/ai/workflows.org=, =docs/inventory.org=, the AGENTS.md pointer | key spec in ADR-051 |
+
+Lane B can be written before Godot is installed. Its live checks wait for 8.5.
+
+** TODO 8.1 Install layer (lane A)
+- [ ] Choose the exact Godot 4.7.x patch: the newest one on which GdUnit4
+      v6.2.x passes headless. Record it, with its SHA-512, in =gamedev-pins=.
+- [ ] Record Blender 5.2.x LTS and its SHA-256 in =gamedev-pins=.
+- [ ] Write =godot-install= and =blender-install=: download, verify, unpack to
+      =~/.local/opt/<tool>/<ver>/=, symlink, write a =.desktop= entry, and
+      support =--check=.
+- [ ] System installs, each confirmed when made: =uv=, =git-lfs=, =gettext=,
+      =pipx install "gdtoolkit==4.*"=, and =fake-bpy-module-5.2=.
+- [ ] Set the Blender path in Godot's Editor Settings. This is documented
+      external state.
+
+** TODO 8.2 Emacs integration (lane B)
+- [ ] Add =(gdscript +lsp +tree-sitter)= to the =init.el= block, and install
+      the gdscript tree-sitter grammar.
+- [ ] Extend dape's =godot= config to =gdscript-ts-mode=, and rebind
+      =SPC m d= to dape.
+- [ ] Headless LSP start/stop, with cleanup on the last buffer kill.
+- [ ] =dialogue-manager-mode=: font-lock, imenu over cues, jump to target,
+      lint, and word counts. One runnable self-check for the lint.
+- [ ] Game repo discovery (=~/games/*/design/=), feeding agenda files, refile
+      targets and Vulpea's index.
+- [ ] Capture templates (playtest, bug, devlog), context tags, and the "game"
+      agenda view.
+- [ ] =SPC G= prefix per ADR-051, with the local-leader additions.
+- [ ] gptel directives: voice, lore, barks, GDD critique, balance critique.
+- [ ] Add =po-mode=.
+- [ ] Add the "Agent setup: Godot projects" blurb.
+
+** TODO 8.3 Template repository (lane C)
+- [ ] Create =Meta-James/godot-template=. This is outward-facing, so confirm
+      it first.
+- [ ] =project.godot=, =.gitignore=, an LFS =.gitattributes=, and the
+      =locale/= POT/PO skeleton.
+- [ ] Addons pinned by tag and checksum: GdUnit4, Dialogue Manager, godot-ai.
+- [ ] =design/= skeleton: one-pager, GDD, a =tasks.org= with milestones,
+      playtests, devlog, and =lore/=.
+- [ ] =CLAUDE.md=, =AGENTS.md=, an =.mcp.json= with godot-ai and
+      mcp-for-blender (safe mode, telemetry off), and four skills.
+- [ ] CI. On push: gdlint, gdformat, GdUnit4 and the dialogue lint. On a tag:
+      exports, plus a butler job that is off by default. Add a check that the
+      template's pins match =gamedev-pins=.
+
+** TODO 8.4 Documentation (lane D)
+- [ ] Cheatsheet rows for =SPC G= and the =SPC m= additions.
+- [ ] Add a game-design workflow to =docs/ai/workflows.org=, and the matching
+      keys to =docs/ai/keybindings.org=.
+- [ ] Add the new binaries and Godot-side external state to the inventory.
+- [ ] Point =AGENTS.md= at the agent setup blurb.
+
+** TODO 8.5 Integration and live verification
+- [ ] Merge A, then B, then D. Run =doom sync= and =doom doctor=, which must
+      come back clean.
+- [ ] Run =godot-install= and =blender-install=, then add context7 globally.
+- [ ] Scaffold a test game with =SPC G n= and work through ADR-051's
+      Validation list.
+- [ ] Update ADR-051 =:STATUS:= and its LOGBOOK.
+
+** TODO 8.6 Aseprite (accepted 2026-12-22)
+Primary pixel editor. It is a one-time purchase of about US$20 (confirm on
+aseprite.org) and not a subscription. Pixelorama is dropped.
+
+- [ ] James buys it, preferably on aseprite.org. The direct build can be
+      pinned; Steam is fine if you'd rather have automatic updates. Building
+      from source is the free fallback (needs Skia, CMake and Ninja).
+- [ ] If it was bought directly, record its version and checksum in
+      =gamedev-pins=, and install it to =~/.local/opt/aseprite/<ver>/= the
+      same way as the other tools.
+- [ ] Set Aseprite's path in Aseprite Wizard (external state, documented).
+- [ ] Lane C: Aseprite Wizard is one of the pinned addons, and
+      diivi/aseprite-mcp goes in the template's =.mcp.json=.

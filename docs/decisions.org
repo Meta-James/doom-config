@@ -9421,3 +9421,315 @@ the tangled file.
 - The keybinding list outgrows "the few that disagree with Emacs" and starts
   encoding real workflows, which would make it worth its own section in
   =docs/ai/keybindings.org= rather than living only in the rc.
+
+* ADR-051: Godot game development — Emacs as the code, text and planning half of a pinned, replicable Godot 4 + Blender stack
+:PROPERTIES:
+:ID:       adr-godot-gamedev
+:STATUS:   Accepted 2026-12-22, not yet implemented
+:DATE:     2026-12-22
+:END:
+
+** Context
+
+James wants this configuration to make Emacs a professional game-design
+machine, with Godot as the only engine. Scope was settled in a grilling session
+on 2026-12-22, which answered 23 questions; the answers are folded into the
+Decision section below. The profile: a solo indie developer doing design, code
+and art; GDScript only; 2D first but with Blender used for 3D assets; and
+*text-heavy* games — branching dialogue, quests and lore.
+
+None of this exists on the host today. Godot, Blender, =uv=, =git-lfs= and
+=gettext= are all absent. =:lang gdscript= is commented out in the =init.el=
+block, and the GTD layer ([[id:adr-org-agenda-capture-basics][ADR-017]]) knows
+nothing about game repositories.
+
+Two facts from research shape the design more than the rest:
+
+- Doom's =:lang gdscript= binds =SPC m d= to gdscript-mode's own debugger,
+  which only speaks the Godot 3 protocol. Godot 4 debugging needs dape, which
+  =:tools debugger= already installs. dape's built-in =godot= configuration
+  lists only =gdscript-mode= in its =modes=, so =gdscript-ts-mode= buffers
+  don't see it.
+- Godot 4.8 shipped on 2026-12-10, and neither GdUnit4 (v6.2.x supports up to
+  4.7.1) nor GUT has a stable release supporting it yet.
+
+** Decision drivers
+
+- *Replicable.* Every external tool is pinned, checksum-verified, and installed
+  by a script tangled from =config.org=, so the laptop gets the same stack
+  ([[id:adr-multi-host-posture][ADR-039]]). Version numbers live in exactly one
+  place.
+- *Professional practice.* Living design documents rather than a single bible;
+  industry milestones; playtest logs; tests and CI from the first commit;
+  localisation from day one, because retrofitting it onto a text-heavy game is
+  the expensive path.
+- *GTD continuity.* Game work has to appear in the existing agenda, capture and
+  weekly-review flow, not in a parallel system.
+- *One tool per responsibility* (ADR-021): one agent frontend
+  (claude-code-ide), one debugger (dape), one Godot MCP, one test framework.
+- *AI with boundaries.* MCP servers are scoped per project. Code that executes
+  inside Blender runs in safe mode. Generated assets that players would see are
+  off by default, because of provenance and Steam's disclosure rule. AI-drafted
+  text stays tagged until a human reviews it.
+
+** Candidates
+
+- *Engine install:* the official zip, Flathub (community package, behind at
+  4.7.2), or snap. Official zip chosen.
+- *Godot version:* 4.8 (newest) or the latest 4.7.x (supported by the test
+  framework). 4.7.x chosen.
+- *Godot MCP:* hi-godot/godot-ai (editor plugin, MIT, active, Godot 4.7+),
+  Coding-Solo/godot-mcp (CLI only, development stalled since 2026-04), or
+  godot-mcp-pro (not FOSS). godot-ai chosen.
+- *Blender MCP:* ahujasid/mcp-for-blender (GPL-3, active) or Blender Lab's
+  official server (licence and source unconfirmed). mcp-for-blender chosen.
+- *Dialogue:* Dialogue Manager (GDScript-native, active, POT/CSV export),
+  Yarn Spinner's GDScript port, or ink (C# only in practice; inkgd is
+  dormant). Dialogue Manager chosen.
+- *Tests:* GdUnit4 or GUT. GdUnit4 chosen.
+- *Where design documents live:* the game repo, =~/org/games/=, or a hybrid.
+  The game repo chosen.
+- *Template:* a separate repository, or a directory inside this one. A separate
+  repository chosen.
+
+** Evidence
+
+From the research done on 2026-12-22, against primary sources:
+
+- *External editor.* Godot's external-editor settings
+  (=text_editor/external/*=) take =exec_flags= with =+{line}:{col} {file}=;
+  =emacsclient -n= keeps Godot from blocking. LSP listens on TCP 6005 and DAP
+  on 6006. =godot --headless --editor --path . --lsp-port 6005= serves LSP
+  without the GUI.
+- *Doom's gdscript module.* It installs =gdscript-mode= and =gdshader-mode=.
+  =+tree-sitter= maps to =gdscript-ts-mode= (grammar:
+  PrestonKnopp/tree-sitter-gdscript). The module has no maintainer.
+- *gdtoolkit.* Version 4.8.0 provides =gdformat= and =gdlint=, installed with
+  =pipx install "gdtoolkit==4.*"=.
+- *Blender.* 5.2 is the current LTS (supported to July 2028) and 5.3 the
+  current stable release.
+  - The tarballs ship with a =.sha256= file.
+  - Godot's docs recommend the official build over distro and Flatpak
+    packages for =.blend= import.
+  - =fake-bpy-module-5.2= exists on PyPI; there is no 5.3 stub package yet.
+- *Dialogue Manager.*
+  - No Emacs mode exists. The only tree-sitter grammar has one star and no
+    licence.
+  - Its syntax is small: cues (=~ cue=), jumps (=>=, =><=), character lines,
+    responses, conditionals, =$>= mutations, random lines (=%=), tags and
+    static IDs.
+  - Static IDs become PO msgids, and =##= comments become translator notes.
+- *Steam's AI disclosure rule.* After the January 2026 revision, efficiency
+  tools are exempt. Content that players consume must be disclosed. This comes
+  from press reports; Valve's page was not reachable.
+- *mcp-for-blender.*
+  - It executes arbitrary Python over a localhost socket that has no
+    authentication.
+  - =BLENDER_MCP_SAFE_MODE=1= blocks file, network and process access.
+  - It sends telemetry by default; =DISABLE_TELEMETRY=true= turns that off.
+
+** Decision
+
+*** Stack and pins
+
+One =#+NAME: gamedev-pins= table in =config.org= holds every pinned version and
+checksum. The install scripts read it through noweb. Current pins:
+
+- Godot: the latest 4.7.x patch on which GdUnit4 v6.2.x passes headless
+  (candidate 4.7.2, fallback 4.7.1). Standard build, not .NET.
+- Blender 5.2 LTS, the official tarball.
+- gdtoolkit 4.x through pipx; =fake-bpy-module-5.2= in a pipx-managed venv for
+  pyright completion of =bpy=.
+- System packages: =uv= (for godot-ai), =git-lfs=, =gettext= (=msgfmt=).
+- Hand-installed and not managed here: Krita, Audacity, LMMS,
+  jsfxr (web), and optionally =butler=.
+- *Aseprite is the primary pixel editor.* James accepted it on 2026-12-22: a
+  one-time purchase of about US$20, not a subscription. Pixelorama is dropped,
+  so there is one pixel editor (ADR-021). James buys it himself. Its version
+  is pinned in =gamedev-pins= unless it is installed through Steam. The
+  template ships the Aseprite Wizard addon, and its =.mcp.json= lists
+  diivi/aseprite-mcp (MIT, active). The steps are in PROJECT.org 8.6.
+
+=godot-install= and =blender-install= are tangled to =~/.local/bin=. Each one:
+
+- downloads the pinned release;
+- verifies it against the published checksum;
+- unpacks it to =~/.local/opt/<tool>/<version>/=;
+- symlinks it to =~/.local/bin/<tool>=;
+- writes a =.desktop= entry.
+
+=--check= mode reports any drift and exits non-zero, matching
+=firefox-chrome-install=.
+
+*** Emacs integration (=config.org=, new "Game development" section)
+
+- =:lang (gdscript +lsp +tree-sitter)=. Godot is set up as the external editor
+  through =emacsclient -n +{line}:{col} {file}=, with "Auto Reload Scripts on
+  External Change" enabled. This is documented, because it is Godot-side
+  state.
+- dape's =godot= configuration is extended to =gdscript-ts-mode=. =SPC m d= is
+  rebound from the broken Godot 3 debugger to dape.
+- A headless LSP command starts =godot --headless --editor --lsp-port 6005=
+  for the current project, so code editing, diagnostics and the agent's
+  diagnostics all work while the Godot editor is closed. The process stops
+  when the last buffer of that project is killed.
+- =dialogue-manager-mode= is a small derived major mode for =.dialogue= files.
+  It provides:
+  - font-lock;
+  - imenu over cues;
+  - jumping to the target of a =>= or =><=;
+  - a lint for dangling jumps, unknown speakers (checked against the lore
+    notes), missing static IDs, and unreviewed =[#ai-draft]= lines;
+  - word counts per cue and per speaker.
+- =po-mode= for translations.
+- Prose checking reuses =:checkers grammar= (langtool) and spelling. No new
+  prose packages.
+
+*** GTD and Org layout
+
+- Games live under =~/games/<name>/=. The design tree is =design/=:
+  - =one-pager.org= and =gdd.org=, as living documents;
+  - =tasks.org=, with milestones as =:project:= headings carrying DEADLINEs
+    (prototype, vertical slice, alpha, beta, release candidate, gold);
+  - =playtests.org=, =devlog.org= and =lore/=.
+- =org-agenda-files=, =org-refile-targets= and Vulpea's index gain every
+  =~/games/*/design/= directory. This is scanned at load, the same depth-1
+  tradeoff ADR-017 already accepts.
+- Capture:
+  - Inbox capture still lands in =~/org/todo.org=. Game tasks are refiled from
+    there.
+  - New templates write straight into the current game's files: playtest
+    session (build, tester, goals, observations, actions), bug, and devlog
+    entry.
+- Context tags =@godot @blender @writing @art @audio @playtest= drive per-context
+  next-action lists. Tasks carry effort estimates, and work is timed with
+  =org-clock=.
+- A "game" custom agenda view shows milestone deadlines, next actions by
+  context, BLOCKED items and the playtest inbox, for the weekly review.
+
+*** Keybindings
+
+=SPC G= is the global game-development prefix (free on this host,
+verified 2026-12-22):
+
+| Key | Command |
+|-----+---------|
+| =SPC G n= | new game from the template |
+| =SPC G g= | open the GDD |
+| =SPC G d= | open the design directory |
+| =SPC G a= | game agenda |
+| =SPC G p= / =b= / =j= | capture a playtest / bug / devlog entry |
+| =SPC G e= | open the project in the Godot editor |
+| =SPC G r= / =s= | run the project / run the current scene |
+| =SPC G l= | start or stop the headless LSP |
+| =SPC G B= | open Blender |
+| =SPC G t= | run GdUnit4 tests in a compilation buffer |
+| =SPC G L= | lint the dialogue |
+| =SPC G w= | word counts |
+| =SPC G P= | publish with butler |
+
+Local leader in =gdscript-ts-mode= keeps the module's =r=/=h= keys, and =d= is
+remapped to dape.
+
+*** AI integration
+
+- *Global:* context7, for version-accurate Godot 4 API docs. This addresses the
+  most common failure of AI-written GDScript, which is emitting Godot 3 code.
+- *Per game repo* (=.mcp.json=): godot-ai, aseprite-mcp, and
+  mcp-for-blender with =BLENDER_MCP_SAFE_MODE=1= and =DISABLE_TELEMETRY=true=.
+  None of them is global.
+- *Per game repo* (=.claude/skills/=): =godot-conventions=, =write-dialogue=
+  (reads =lore/= first), =playtest-triage= (turns playtest notes into GTD
+  tasks) and =scene-review=. The repo also ships its own =CLAUDE.md= and
+  =AGENTS.md=.
+- *gptel directives:* voice check (a dialogue region against the speaker's lore
+  note), lore consistency, bark variants, GDD critique, and balance-table
+  critique.
+- *AI-drafted text* carries =[#ai-draft]= until a human reviews it. The
+  dialogue lint and CI list any lines still tagged.
+- *Not wired:* asset-generation tools (image, 3D, audio), the GitHub MCP (=gh=
+  already covers it), and Steam MCPs.
+- An "Agent setup" block in =config.org= records how to stand up a Godot
+  project with this integration, and =AGENTS.md= points to it.
+
+*** Template repository
+
+=Meta-James/godot-template= is a separate repository, cloned and cleaned by
+=SPC G n=. It contains:
+
+- =project.godot=, Godot's =.gitignore=, and a Git LFS =.gitattributes= that is
+  in place before the first commit;
+- addons pinned by tag and checksum: GdUnit4, Dialogue Manager and godot-ai;
+- the =design/= skeleton and =locale/= (POT and PO);
+- =test/=, the agent files listed above, and a GitHub Actions workflow:
+  - on push: gdlint, a gdformat check, GdUnit4 headless and the dialogue lint;
+  - on a tag: Linux and Windows exports, with a butler job that is off by
+    default.
+
+** Consequences
+
+- Four system additions need approval when they are made: =uv=, =git-lfs=,
+  =gettext=, and pipx's =gdtoolkit=. These categories were approved on
+  2026-12-22, and each install is still confirmed when it happens.
+- Godot's editor settings live outside this repository. The external-editor and
+  network settings become documented external state, in the same way as
+  Tridactyl's native messenger (ADR-050).
+- The agenda now depends on =~/games=. A new game needs a reload before it
+  appears, as ADR-017's depth-1 scan already implies.
+- The template is a second repository that has to be kept in step. Its pins
+  must match =gamedev-pins=, and CI checks this.
+
+** Rejected alternatives
+
+- *Godot 4.8 now.* Neither test framework supports it in a stable release.
+- *Flatpak or snap.* Flathub lags and is unverified; Godot's docs say sandboxed
+  installs break =.blend= import.
+- *C#.* It needs a second editor build, the .NET SDK and a second LSP, for a
+  GDScript-only user.
+- *Coding-Solo/godot-mcp alongside godot-ai.* That is two tools for one job.
+- *Editing =.tscn= files by hand in Emacs.* Godot owns scenes.
+- *Design documents under =~/org=.* They would drift from the build they
+  describe.
+- *Writing in ink or Yarn.* Both are C#-bound or dormant in GDScript.
+- *LDtk, and the Tiled, Krita and audio MCPs.* LDtk has been stale since 2024.
+  The MCPs are tiny or optional; sfxmint-mcp can be opted into per game.
+  Pixelorama was the free fallback; it was dropped once Aseprite was accepted.
+
+** Validation
+
+- =godot-install --check= and =blender-install --check= exit 0; =doom sync=
+  runs and =doom doctor= is clean.
+- A game scaffolded with =SPC G n= opens in Godot. Double-clicking a script
+  opens Emacs at the right line.
+- LSP attaches both with the editor open and in headless mode, with
+  completion and diagnostics working.
+- A dape breakpoint is hit in a running scene.
+- =SPC G t= runs GdUnit4 headless and the run exits 0.
+- The dialogue lint flags a seeded dangling jump, an unknown speaker and an
+  =[#ai-draft]= line.
+- Playtest capture lands in =design/playtests.org=. The game's tasks appear in
+  =SPC G a= and in the weekly review, and can be refiled from the Inbox.
+- A POT is generated, a PO file is edited in po-mode and compiled with
+  =msgfmt=, and the game shows the translated string.
+- In claude-code-ide in the game repo, godot-ai lists the scene tree,
+  mcp-for-blender reports scene info in safe mode, and context7 answers a
+  Godot 4 API question.
+- The template's CI passes on its first push.
+
+** Rollback
+
+- Comment out =gdscript= in the =init.el= block and remove the "Game
+  development" section from =config.org=.
+- Delete =~/.local/opt/{godot,blender}= and their symlinks and =.desktop=
+  entries.
+- Remove context7 with =claude mcp remove=.
+- The game repositories keep working without Emacs.
+
+** Revisit when
+
+- GdUnit4 v7 ships stable. Then move the Godot pin to 4.8.
+- Blender's next LTS ships, or the official Blender Lab MCP publishes its
+  source and licence.
+- doomemacs's gdscript module gains a maintainer or fixes =SPC m d= for Godot
+  4. Then drop the rebind.
+- A game needs C#, generated assets, or Steamworks.
