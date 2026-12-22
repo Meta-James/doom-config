@@ -2817,7 +2817,27 @@ Per-speaker counts: `SPC G w', which runs the template's lint with --words."
   ;; Otherwise opening a file whose header has no PO-Revision-Date, such as the
   ;; template's en.po, replaces the header with a blank one: no language, and
   ;; the literal placeholder CHARSET.
-  (setq po-auto-update-file-header nil))
+  (setq po-auto-update-file-header nil)
+  :config
+  ;; The popup exists to type in.
+  (evil-set-initial-state 'po-subedit-mode 'insert)
+  ;; A PO buffer is read-only and edited one entry at a time in a popup.
+  ;; Evil's normal state hides po-mode's own keys, and evil-collection has
+  ;; nothing for it. The editing keys that would half-work are covered here.
+  (map! :map po-mode-map
+        :n "RET" #'po-edit-msgstr
+        :n "i"   #'po-edit-msgstr
+        :n "a"   #'po-edit-msgstr
+        :n "u"   #'po-undo
+        :n "gj"  #'po-next-entry
+        :n "gk"  #'po-previous-entry
+        :n "q"   #'po-confirm-and-quit
+        :localleader
+        :desc "Next untranslated" "n" #'po-next-untranslated-entry
+        :desc "Next fuzzy"        "f" #'po-next-fuzzy-entry
+        :desc "Clear fuzzy flag"  "t" #'po-unfuzzy
+        :desc "Edit comment"      "c" #'po-edit-comment
+        :desc "Validate"          "v" #'po-validate))
 
 (defvar +my/external-state-checks
   '("firefox-chrome-install" "desktop-install")
