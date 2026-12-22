@@ -2324,12 +2324,34 @@ agenda is being drawn. Authorizing is a user-initiated act: do it once via
               (file-expand-wildcards
                (expand-file-name "*/design" my/godot-games-root))))
 
+;; Doom adds a buffer to whichever workspace is current when it is switched to.
+;; That misses process output, and files something else opened for the game.
+;; Files the agenda opened join on first visit: Doom keeps them half-initialised,
+;; with `find-file-hook' off, until then.
+(defun my/godot--join-workspace (buffer path)
+  "Add BUFFER to the workspace of the game containing PATH, if it has one."
+  (when (and (bound-and-true-p persp-mode) path)
+    (let ((path (file-truename path)))
+      (when (string-prefix-p (file-truename my/godot-games-root) path)
+        (dolist (name (+workspace-list-names))
+          (let* ((ws (persp-get-by-name name))
+                 (root (and (perspective-p ws)
+                            (persp-parameter '+workspace-project ws))))
+            (when (and root (string-prefix-p (file-name-as-directory root) path))
+              (persp-add-buffer buffer ws nil nil))))))))
+
+(add-hook! 'find-file-hook
+  (defun my/godot-join-workspace-h ()
+    "Put a game's file in that game's workspace, whatever opened it."
+    (my/godot--join-workspace (current-buffer) buffer-file-name)))
+
 (defun my/godot--spawn (name program &rest args)
   "Start PROGRAM with ARGS asynchronously, output in buffer *NAME*."
   (unless (executable-find program)
     (user-error "%s is not on PATH (see Game development tooling)" program))
   (let ((proc (apply #'start-process name (format "*%s*" name) program args)))
     (set-process-query-on-exit-flag proc nil)
+    (my/godot--join-workspace (process-buffer proc) (cadr (member "--path" args)))
     proc))
 
 (defun my/godot--compile (command)
@@ -2341,7 +2363,8 @@ agenda is being drawn. Authorizing is a user-initiated act: do it once via
   "Open the current game in the Godot editor."
   (interactive)
   (let ((root (my/godot-root)))
-    (my/godot--spawn "godot editor" "godot" "-e" "--path" root)))
+    (my/godot--spawn "godot editor" "godot" "-e" "--path" root)
+    (my/godot-lsp-attach-when-up root)))
 
 (defun my/godot-run ()
   "Run the current game."
@@ -2397,6 +2420,45 @@ Credentials are butler's own (`butler login'); nothing is stored here."
              (process-get my/godot-lsp-process 'root)))
   (setq my/godot-lsp-process nil))
 
+(defvar my/godot-lsp-attach-timer nil
+  "Timer waiting for Godot's LSP port to open.")
+
+(defun my/godot-lsp-port-open-p ()
+  "Non-nil if something accepts connections on Godot's LSP port."
+  (when-let* ((conn (ignore-errors
+                      (make-network-process :name "godot-lsp-probe" :host "127.0.0.1"
+                                            :service 6005 :noquery t))))
+    (delete-process conn)
+    t))
+
+(defun my/godot-lsp-attach (root)
+  "Connect every unconnected GDScript buffer under ROOT to the LSP."
+  (dolist (b (buffer-list))
+    (with-current-buffer b
+      (when (and buffer-file-name
+                 (derived-mode-p 'gdscript-mode 'gdscript-ts-mode)
+                 (string-prefix-p root (expand-file-name buffer-file-name))
+                 (not (and (fboundp 'lsp-workspaces) (lsp-workspaces))))
+        (lsp)))))
+
+(defun my/godot-lsp-attach-when-up (root)
+  "Attach ROOT's GDScript buffers once Godot's LSP listens; give up after 2 minutes.
+A buffer opened before the server is up never connects by itself, and
+`lsp-workspace-restart' only works on a buffer that already has."
+  (when (timerp my/godot-lsp-attach-timer) (cancel-timer my/godot-lsp-attach-timer))
+  (let ((tries 120))
+    ;; The first probe waits, so a server that was just stopped has let go.
+    (setq my/godot-lsp-attach-timer
+          (run-with-timer
+           3 1 (lambda ()
+                 (let ((up (my/godot-lsp-port-open-p)))
+                   (when (or up (<= (cl-decf tries) 0))
+                     (cancel-timer my/godot-lsp-attach-timer)
+                     (setq my/godot-lsp-attach-timer nil)
+                     (if up
+                         (my/godot-lsp-attach root)
+                       (message "Godot's LSP never opened port 6005")))))))))
+
 (defun my/godot-lsp-toggle ()
   "Start or stop the headless Godot LSP for the current game."
   (interactive)
@@ -2409,7 +2471,8 @@ Credentials are butler's own (`butler login'); nothing is stored here."
             (my/godot--spawn "godot lsp" "godot" "--headless" "--editor"
                              "--path" root "--lsp-port" "6005"))
       (process-put my/godot-lsp-process 'root root)
-      (message "Headless Godot LSP starting for %s; M-x lsp-workspace-restart once it is up"
+      (my/godot-lsp-attach-when-up root)
+      (message "Headless Godot LSP starting for %s; its buffers connect once it is up"
                root))))
 
 (defun my/godot-lsp-maybe-stop-h ()
@@ -2661,6 +2724,9 @@ Per-speaker counts: `SPC G w', which runs the template's lint with --words."
          (+workspaces-switch-project-function #'ignore))
     (projectile-add-known-project root)
     (+workspaces-switch-to-project-h root)
+    ;; Files of this game that were already open.
+    (dolist (b (buffer-list))
+      (my/godot--join-workspace b (buffer-file-name b)))
     (delete-other-windows)
     (find-file (expand-file-name "design/gdd.org" root))
     ;; Last, so a Claude startup failure still leaves the GDD open.
