@@ -420,10 +420,10 @@ this repository, in the same way as Tridactyl's native messenger
 | =text_editor/behavior/files/auto_reload_scripts_on_external_change= | on |
 | =network/language_server/remote_port= | 6005 (the default) |
 | =network/debug_adapter/remote_port= | 6006 (the default) |
-| =filesystem/import/blender/blender_path= | =~/.local/bin/blender= |
+| =filesystem/import/blender/blender_path= | the absolute path of =~/.local/bin/blender= (Godot does not expand =~=) |
 
-The setting keys are from memory of Godot 4's editor settings, not read off a
-4.7 install. Confirm each one in the Editor Settings dialog when they are set.
+The editor, language server and Blender keys were read back from
+=editor_settings-4.7.tres= on 2026-12-22.
 
 The settings file, =~/.config/godot/editor_settings-4.X.tres=, does not exist
 until Godot has been launched once. See

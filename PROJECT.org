@@ -1558,7 +1558,8 @@ CLOSED: [2026-12-22 Tue]
 - [X] Cheatsheet, workflows, keybindings, inventory, troubleshooting.
 - [X] AGENTS.md pointer, added during the merge.
 
-** TODO 8.5 Integration and live verification
+** DONE 8.5 Integration and live verification
+CLOSED: [2026-12-22 Tue]
 - [X] Merged, synced twice, and =doom doctor= is clean apart from the standing
       false warning. Before gdtoolkit was installed it also warned that
       gdformat was missing.
@@ -1578,11 +1579,17 @@ CLOSED: [2026-12-22 Tue]
 - [X] In a scratch copy, a French PO compiled with =msgfmt --no-hash= shows its
       string in the running scene.
 - [X] context7, godot-ai and mcp-for-blender connect in a game repository.
-- [ ] Generate a POT from Godot's Project Settings dialog.
-- [ ] Use the MCPs from a game's Claude session: godot-ai lists the scene
+- [X] POT generated from Godot's Project Settings dialog, and a PO entry
+      edited in Emacs. This turned up two bugs, both fixed: po-mode replaced
+      PO headers on open and had no usable Evil keys (=bb6c61b=, =b15fb04=),
+      and the template's example dialogue had no working English text
+      (template =86b381f=).
+- [X] MCPs used from a game's Claude session: godot-ai lists the scene
       tree, mcp-for-blender reports scene info in safe mode, and context7
       answers a Godot 4 API question.
-- [ ] Update ADR-051 =:STATUS:= once that is done.
+- [X] ADR-051 =:STATUS:= updated.
+- Not separately checked: refiling an Inbox item into a game's =tasks.org=,
+  and games in the weekly review.
 
 ** TODO 8.6 Aseprite (accepted 2026-12-22)
 Primary pixel editor. It is a one-time purchase of about US$20 (confirm on

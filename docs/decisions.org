@@ -9425,9 +9425,17 @@ the tangled file.
 * ADR-051: Godot game development — Emacs as the code, text and planning half of a pinned, replicable Godot 4 + Blender stack
 :PROPERTIES:
 :ID:       adr-godot-gamedev
-:STATUS:   Implemented 2026-12-22; interactive validation pending
+:STATUS:   Implemented and live-verified 2026-12-22; Aseprite (8.6) pending
 :DATE:     2026-12-22
 :LOGBOOK:
+- 2026-12-22 Live-verified: scaffolding, Godot to Emacs, LSP, a dape
+  breakpoint, GdUnit4, the dialogue lint, capture and agenda, the translation
+  round trip, and godot-ai, mcp-for-blender and context7 from a game's Claude
+  session. Not separately checked: Inbox refile and the weekly review.
+  =SPC G n= now also opens the game in its own workspace, with the GDD on the
+  left and a Claude session on the right. The Blender MCP needs an add-on
+  inside Blender, which is state outside this repository
+  ([[id:literate-gamedev-external-state][recorded in config.org]]).
 - 2026-12-22 Implemented and partly live-verified (=3200abc=). Godot 4.7.2
   confirmed as the pin: GdUnit4 v6.2.3 passes headless on it, locally and in
   the template's CI. CI needs =--ignoreHeadlessMode= for v6. Blender 5.2.6,

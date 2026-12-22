@@ -6526,6 +6526,18 @@ directory, so a =blender-install= bump needs no change in Godot.
 Aseprite's path in the Aseprite Wizard addon is the same kind of state:
 =~/.local/share/Steam/steamapps/common/Aseprite/aseprite= (Steam install).
 
+The Blender MCP needs an add-on inside Blender. Open and close Blender once so
+its config directory exists, then install the version the template's
+=.mcp.json= pins:
+
+: DISABLE_TELEMETRY=true uvx mcp-for-blender==2.7.0 install-addon
+
+Enable *MCP for Blender* in Preferences > Add-ons, leave *Allow Telemetry*
+off, and turn its auto-start off. Its server is an unauthenticated socket on
+localhost:9876 that runs Python in Blender, and safe mode only checks what
+comes through the MCP server. Start it from the 3D viewport's sidebar when it
+is needed.
+
 ** System packages, not installed from here
 
 These are ADR-051's remaining system additions. Each is confirmed when it is

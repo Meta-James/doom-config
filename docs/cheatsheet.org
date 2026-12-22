@@ -257,33 +257,28 @@ Undo: =undo-fu= is remapped onto the normal undo/redo keys
 Specified in [[id:adr-godot-gamedev][ADR-051]]; the workflow that uses
 these keys is [[id:wf-gamedev][Game design]] in =workflows.org=.
 
-*This section is an exception to the evidence standard above.* The =SPC G= map,
-the =d= rebind and =dialogue-manager-mode= are lane B of Phase 8
-([[id:project-phase-8][PROJECT.org]]), which had not merged when this was
-written. Rows whose Notes column reads "pending lane B merge" cite the ADR, not
-source. At the 8.5 merge, check each one against =config.org= with =SPC h b b=,
-replace its Source with a =config.org= citation, and clear the note. A row
-cannot be called verified until that is done. Rows citing
-=gdscript/config.el= (= =modules/lang/gdscript/config.el=) were read from the
-module source on 2026-12-22, while =:lang gdscript= was still commented out.
+The =SPC G= map and the =d= rebind were checked in the running Emacs on
+2026-12-22, and their source is =config.org=, "Game development: Godot". Rows
+citing =gdscript/config.el= (= =modules/lang/gdscript/config.el=) were read
+from the module source the same day.
 
 ** =SPC G= — global prefix
 
 | Key | Command | Source | Notes |
 |-----+---------+--------+-------|
-| =SPC G n= | New game from =Meta-James/godot-template= | ADR-051 | pending lane B merge |
-| =SPC G g= | Open the GDD (=design/gdd.org=) | ADR-051 | pending lane B merge |
-| =SPC G d= | Open the =design/= directory | ADR-051 | pending lane B merge |
-| =SPC G a= | Game agenda view (milestones, next actions by context, BLOCKED, playtest inbox) | ADR-051 | pending lane B merge |
-| =SPC G p= / =b= / =j= | Capture a playtest session / bug / devlog entry into the current game | ADR-051 | pending lane B merge |
-| =SPC G e= | Open the project in the Godot editor | ADR-051 | pending lane B merge |
-| =SPC G r= / =s= | Run the project / run the current scene | ADR-051 | pending lane B merge |
-| =SPC G l= | Start or stop the headless LSP (=godot --headless --editor --lsp-port 6005=) | ADR-051 | pending lane B merge |
-| =SPC G B= | Open Blender | ADR-051 | pending lane B merge |
-| =SPC G t= | Run GdUnit4 headless in a compilation buffer | ADR-051 | pending lane B merge |
-| =SPC G L= | Lint the dialogue (runs the game repo's =tools/dialogue_lint.py=) | ADR-051 | pending lane B merge |
-| =SPC G w= | Per-cue and per-speaker word counts (same script) | ADR-051 | pending lane B merge |
-| =SPC G P= | Publish with butler | ADR-051 | pending lane B merge; butler is optional and hand-installed |
+| =SPC G n= | New game from =Meta-James/godot-template= | =config.org= | |
+| =SPC G g= | Open the GDD (=design/gdd.org=) | =config.org= | |
+| =SPC G d= | Open the =design/= directory | =config.org= | |
+| =SPC G a= | Game agenda view (milestones, next actions by context, BLOCKED, playtest inbox) | =config.org= | |
+| =SPC G p= / =b= / =j= | Capture a playtest session / bug / devlog entry into the current game | =config.org= | |
+| =SPC G e= | Open the project in the Godot editor | =config.org= | |
+| =SPC G r= / =s= | Run the project / run the current scene | =config.org= | |
+| =SPC G l= | Start or stop the headless LSP (=godot --headless --editor --lsp-port 6005=) | =config.org= | |
+| =SPC G B= | Open Blender | =config.org= | |
+| =SPC G t= | Run GdUnit4 headless in a compilation buffer | =config.org= | |
+| =SPC G L= | Lint the dialogue (runs the game repo's =tools/dialogue_lint.py=) | =config.org= | |
+| =SPC G w= | Per-cue and per-speaker word counts (same script) | =config.org= | |
+| =SPC G P= | Publish with butler | =config.org= | butler is optional and hand-installed |
 
 ** =SPC m= in GDScript buffers
 
@@ -299,20 +294,20 @@ The module's local-leader map. =r= and =h= are kept as the module ships them;
 | =SPC m r s= | =gdscript-godot-run-current-scene= | =gdscript/config.el:49= | |
 | =SPC m h b= | =gdscript-docs-browse-api= | =gdscript/config.el:57= | Opens in the browser, not eww (=:33=) |
 | =SPC m h f= | =gdscript-docs-browse-symbol-at-point= | =gdscript/config.el:58= | Also the =SPC c k= / =K= handler (=:17-18=) |
-| =SPC m d …= | Module: =gdscript-debug-*= (Godot 3 protocol only) | =gdscript/config.el:50-55= | Rebound to dape commands; pending lane B merge |
+| =SPC m d …= | Module: =gdscript-debug-*= (Godot 3 protocol only) | =gdscript/config.el:50-55= | Rebound to dape commands |
 
 The module binds this map on =gdscript-mode-map= only (=gdscript/config.el:44=).
-ADR-051 runs =gdscript-ts-mode=, so whether these keys reach tree-sitter
-buffers is checked at the merge as well. Outside the local leader, Doom's
+=config.org= binds the same keys again on =gdscript-ts-mode-map=, which is the
+mode in use. Outside the local leader, Doom's
 =SPC d= keys already drive dape (see [[id:cheat-eval][Evaluate, build and debug]]).
 
 ** =dialogue-manager-mode= (=.dialogue= files)
 
 | Key | Command | Source | Notes |
 |-----+---------+--------+-------|
-| =SPC s i= | =imenu= over cues (=~ cue=) | =+evil-bindings.el:819= (key); index is ADR-051 | Index pending lane B merge |
-| Jump to cue | Go to the target of the =>= / =><= at point | ADR-051 | Key not fixed by the ADR; pending lane B merge |
-| =SPC G L= / =SPC G w= | Lint / word counts, as above | ADR-051 | pending lane B merge |
+| =SPC s i= | =imenu= over cues (=~ cue=) | =+evil-bindings.el:819= (key); index is ADR-051 |  |
+| =gd= / =SPC m j= | Go to the target of the =>= / =><= at point | this repo | |
+| =SPC G L= / =SPC G w= | Lint / word counts, as above | =config.org= | |
 
 * Things that exist but have no key yet
 :PROPERTIES:

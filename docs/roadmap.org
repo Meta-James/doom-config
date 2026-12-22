@@ -191,7 +191,7 @@ would make =:tools lsp +booster= meaningful), and =:completion corfu +tng=,
 which rewrites the live-verified TAB precedence contract and needs its own
 decision rather than a line in a sweep.
 
-* Phase 8 — Godot game development (planned)
+* Phase 8 — Godot game development
 :PROPERTIES:
 :ID:       roadmap-phase-8
 :END:
@@ -206,11 +206,12 @@ existing GTD agenda.
 | Sub-phase | Status | Notes |
 |-----------+--------+-------|
 | 8.0 Plan and ADR | Done | ADR-051 |
-| 8.1 Install layer (lane A) | Not started | Pinned, checksum-verified =godot-install= / =blender-install=, system packages |
-| 8.2 Emacs integration (lane B) | Not started | gdscript module, dape, headless LSP, =dialogue-manager-mode=, =SPC G=, GTD hooks, gptel directives, agent blurb |
-| 8.3 Template repository (lane C) | Not started | =Meta-James/godot-template= |
-| 8.4 Documentation (lane D) | Not started | cheatsheet, keybindings, workflows, inventory |
-| 8.5 Integration and live verification | Not started | ADR-051 Validation checklist |
+| 8.1 Install layer (lane A) | Done | Pinned, checksum-verified =godot-install= / =blender-install=, system packages |
+| 8.2 Emacs integration (lane B) | Done | gdscript module, dape, headless LSP, =dialogue-manager-mode=, =SPC G=, GTD hooks, gptel directives, agent blurb |
+| 8.3 Template repository (lane C) | Done | =Meta-James/godot-template= |
+| 8.4 Documentation (lane D) | Done | cheatsheet, keybindings, workflows, inventory |
+| 8.5 Integration and live verification | Done | ADR-051 Validation checklist |
+| 8.6 Aseprite | Not started | Steam install, wizard path, =ASEPRITE_MCP_DIR= |
 
 * Future phases (named, not implemented)
 :PROPERTIES:
