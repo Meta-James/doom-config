@@ -1533,3 +1533,23 @@ with code 103 ("Headless mode is not supported!"). The gdUnit4-action always
 passes =--headless=, so the template's CI passes =arguments:
 --ignoreHeadlessMode=. Local =runtest.sh= without =--headless= is unaffected.
 Drop the flag on moving to v7.
+
+** RESOLVED: Vertico errors with "Face inheritance results in inheritance cycle"
+:PROPERTIES:
+:ID:       tshoot-gnus-face-cycle
+:END:
+
+Seen 2026-12-22, when =SPC G l= prompted for a game. The command was not at
+fault. Vertico's posframe is a new frame, and no new frame could be created
+once Gnus had been loaded, which other packages can do through =mm-url=.
+
+While a frame is being created its colour depth is not known yet, so
+doom-themes' spec for =gnus-group-news-low=, which is conditional on colours,
+does not match. Emacs's own default applies instead and inherits from
+=gnus-group-news-low-empty=. The theme makes that face inherit from
+=gnus-group-news-low=, which closes the loop.
+
+Fix: =config.org= overrides =gnus-group-news-low= with an unconditional
+=:inherit gnus-group-mail-1=. The theme's colour still applies. Reproduced in
+=emacs -Q= with =doom-zenburn= and Gnus loaded, and gone with the override.
+Remove the override once doom-themes fixes the pair of faces.

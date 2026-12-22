@@ -86,6 +86,12 @@ ordinary tangling of the primary checkout is unaffected."
 ;; `load-theme' function. This is the default:
 (setq doom-theme 'doom-zenburn)
 
+;; Without this, no new frame can be created once Gnus is loaded (Vertico's
+;; posframe included): "Face inheritance results in inheritance cycle". See
+;; docs/ai/troubleshooting.org, tshoot-gnus-face-cycle.
+(custom-set-faces!
+  '(gnus-group-news-low :inherit gnus-group-mail-1))
+
 ;; This determines the style of line numbers in effect. If set to `nil', line
 ;; numbers are disabled. For relative line numbers, set this to `relative'.
 (setq display-line-numbers-type 'relative)
@@ -1378,6 +1384,9 @@ matching window is found."
          (prog-mode . copilot-nes-mode)))
 
 (after! copilot
+  ;; Not in copilot's table, so it warned in every GDScript buffer.
+  (dolist (mode '(gdscript-mode gdscript-ts-mode))
+    (add-to-list 'copilot-indentation-alist `(,mode gdscript-indent-offset)))
   (set-face-attribute 'copilot-overlay-face nil
                       :foreground "#9FC59F"  ;; zenburn green+2, bright but still subtle
                       :background 'unspecified))
