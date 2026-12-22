@@ -1567,10 +1567,21 @@ CLOSED: [2026-12-22 Tue]
 - [X] The headless LSP listens on 6005 within about 8 seconds. In a scratch
       copy of the template: gdlint, gdformat and the dialogue lint are clean,
       and GdUnit4 passes.
-- [ ] Needs James at the desk: restart Emacs, run the apt line, set Godot's
-      external-editor and Blender-path settings, run =SPC G n=, then work
-      through the rest of ADR-051's Validation list (dape breakpoint, capture
-      and agenda, PO round trip, and the MCPs in claude-code-ide).
+- [X] At the desk, 2026-12-22: Emacs restarted, apt line run, Godot's editor
+      settings set, =SPC G n= used, Godot opens scripts in Emacs. LSP
+      completion, the dape breakpoint, =SPC G t=, playtest capture and the
+      agenda all work. Fixes made on the way: =4678974=, =87a9432=, =efb2ea5=,
+      =226d0a2=.
+- [X] The dialogue lint flags a seeded unknown speaker, dangling jump and
+      =[#ai-draft]= line. The template's own example ships one draft line, so
+      =SPC G L= exits 1 on a new game; CI only fails on it for release tags.
+- [X] In a scratch copy, a French PO compiled with =msgfmt --no-hash= shows its
+      string in the running scene.
+- [X] context7, godot-ai and mcp-for-blender connect in a game repository.
+- [ ] Generate a POT from Godot's Project Settings dialog.
+- [ ] Use the MCPs from a game's Claude session: godot-ai lists the scene
+      tree, mcp-for-blender reports scene info in safe mode, and context7
+      answers a Godot 4 API question.
 - [ ] Update ADR-051 =:STATUS:= once that is done.
 
 ** TODO 8.6 Aseprite (accepted 2026-12-22)
