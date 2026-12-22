@@ -42,6 +42,26 @@ distinct one would be needed; source inspection during Phase 6
 exposes everything else (stop, list sessions, switch buffer, toggle window)
 under =SPC o l g='s own submenus rather than needing top-level leader keys.
 
+* Game development — AI keys (planned, [[id:adr-godot-gamedev][ADR-051]])
+:PROPERTIES:
+:ID:       ai-keys-gamedev
+:END:
+
+*Not yet implemented.* Nothing here adds a new AI key: the game work reuses the
+=SPC o l= map above. What changes is the context those keys run in. Lane B of
+Phase 8 adds the directives, and the =SPC G= map as a whole is in the
+[[id:cheat-gamedev][cheatsheet]]. Verify each row at the 8.5 merge.
+
+| Key | Use in a game repository | Defined by |
+|-----+--------------------------+------------|
+| =SPC o l g= | =claude-code-ide-menu= started inside =~/games/<name>/=. project.el finds the root through =project.godot= (=gdscript/config.el:3-4=), so the session gets the repo's =.mcp.json= (godot-ai, aseprite-mcp, mcp-for-blender in safe mode), its =.claude/skills/= and its =CLAUDE.md=, plus the global context7 | module key; MCP scope from the template repo |
+| =SPC o l r= | =gptel-rewrite= on a dialogue region, choosing the voice-check or bark-variants directive from its directive transient | key: module; directives: this repo (pending lane B merge) |
+| =SPC o l m= | =gptel-menu=, to set the lore-consistency, GDD-critique or balance-critique directive as the system message before =SPC o l s= | key: module; directives: this repo (pending lane B merge) |
+| =SPC o l a= / =SPC o l f= | Add the speaker's =design/lore/characters/*.org= note as context before a voice check. The directive reads the region; lore has to come from somewhere | module |
+| =SPC G L= | Dialogue lint. It lists lines still tagged =[#ai-draft]=, which is how AI-drafted text is tracked to human review | this repo (pending lane B merge) |
+
+The directive names are lane B's to choose. Record them here once they exist.
+
 * What changed from the original sketch
 
 The Phase 1 proposal assumed three separate thin wrapper commands would be

@@ -9427,6 +9427,15 @@ the tangled file.
 :ID:       adr-godot-gamedev
 :STATUS:   Accepted 2026-12-22, not yet implemented
 :DATE:     2026-12-22
+:LOGBOOK:
+- 2026-12-22 Amended before implementation: the dialogue lint and the
+  per-speaker word counts move out of Emacs into the game template, as
+  =tools/dialogue_lint.py= (stdlib Python). =SPC G L=, =SPC G w= and CI all run
+  that one script, so the rules CI enforces and the ones Emacs reports cannot
+  drift apart. Speakers are the =#+title:= values of
+  =design/lore/characters/*.org=. =dialogue-manager-mode= keeps font-lock,
+  imenu and jump-to-target.
+:END:
 :END:
 
 ** Context
@@ -9578,8 +9587,15 @@ checksum. The install scripts read it through noweb. Current pins:
   - font-lock;
   - imenu over cues;
   - jumping to the target of a =>= or =><=;
-  - a lint for dangling jumps, unknown speakers (checked against the lore
-    notes), missing static IDs, and unreviewed =[#ai-draft]= lines;
+  - =SPC G L= and =SPC G w=, which run the game repo's
+    =tools/dialogue_lint.py= in a compilation buffer rather than reimplementing
+    it in elisp.
+- =tools/dialogue_lint.py= lives in the template (stdlib Python, no
+  dependencies) and is the one implementation, shared by Emacs and CI. It
+  provides:
+  - a lint for dangling jumps, unknown speakers, missing static IDs, and
+    unreviewed =[#ai-draft]= lines. A known speaker is the =#+title:= of a
+    note in =design/lore/characters/*.org=;
   - word counts per cue and per speaker.
 - =po-mode= for translations.
 - Prose checking reuses =:checkers grammar= (langtool) and spelling. No new
@@ -9661,6 +9677,7 @@ remapped to dape.
   in place before the first commit;
 - addons pinned by tag and checksum: GdUnit4, Dialogue Manager and godot-ai;
 - the =design/= skeleton and =locale/= (POT and PO);
+- =tools/dialogue_lint.py=, the dialogue lint and word counter described above;
 - =test/=, the agent files listed above, and a GitHub Actions workflow:
   - on push: gdlint, a gdformat check, GdUnit4 headless and the dialogue lint;
   - on a tag: Linux and Windows exports, with a butler job that is off by
@@ -9676,8 +9693,14 @@ remapped to dape.
   Tridactyl's native messenger (ADR-050).
 - The agenda now depends on =~/games=. A new game needs a reload before it
   appears, as ADR-017's depth-1 scan already implies.
+- Godot's LSP port (6005) is shared, so only one headless LSP server runs at a
+  time. Starting one for another game stops the first, and none starts while
+  the Godot editor is open.
+- Pin drift between the template's =.godot-version= and the installed engine is
+  checked by =SPC G n= when it scaffolds a game, not by template CI, which
+  cannot read this repository.
 - The template is a second repository that has to be kept in step. Its pins
-  must match =gamedev-pins=, and CI checks this.
+  must match =gamedev-pins= (see the drift check above).
 
 ** Rejected alternatives
 

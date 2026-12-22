@@ -2509,6 +2509,651 @@ agenda is being drawn. Authorizing is a user-initiated act: do it once via
 ;; ;; Open Workspaces and start programs?
 #+end_src
 
+** Game development: Godot
+:PROPERTIES:
+:ID:       literate-godot-gamedev
+:END:
+
+The Emacs half of [[id:adr-godot-gamedev][ADR-051]]: code, dialogue, design
+documents and planning for Godot 4 games, while Godot owns scenes and Blender
+owns 3D. The module line is =(gdscript +lsp +tree-sitter)= in the =init.el=
+block; the pinned binaries and their install scripts are in "Game development
+tooling" at the end of this file. Every command here finds the binaries on
+=PATH= (=godot=, =blender=, =butler=), so nothing hardcodes a version.
+
+*** Debugging: dape instead of the Godot 3 debugger
+
+Doom's module binds =SPC m d= to gdscript-mode's own debugger, which speaks
+only the Godot 3 protocol, and binds it on =gdscript-mode-map= alone, so a
+=gdscript-ts-mode= buffer gets no local-leader keys at all. dape (from
+=:tools debugger=) already has a =godot= configuration on Godot's DAP port 6006,
+but lists only =gdscript-mode= in its =modes=.
+
+The fix has three parts. =gdscript-ts-mode= is added to dape's =modes=. The
+=d= keys on =gdscript-mode-map= are rebound inside =after! gdscript-mode=, so
+they run after the module's own =map!= and replace it. The module's =r= and =h=
+keys, plus the new =d= keys, are bound again on =gdscript-ts-mode-map=. That
+last =map!= is safe at the top level, because general defers a binding until
+its keymap exists.
+
+Run the game from the Godot editor first; =SPC m d l= then attaches.
+
+#+begin_src emacs-lisp
+(after! dape
+  (setf (plist-get (alist-get 'godot dape-configs) 'modes)
+        '(gdscript-mode gdscript-ts-mode)))
+
+(after! gdscript-mode
+  (map! :localleader
+        :map gdscript-mode-map
+        (:prefix ("d" . "debug (dape)")
+         :desc "Toggle breakpoint" "d" #'dape-breakpoint-toggle
+         :desc "Attach / launch"   "l" #'dape
+         :desc "Continue"          "c" #'dape-continue
+         :desc "Next"              "n" #'dape-next
+         :desc "Step in"           "s" #'dape-step-in
+         :desc "Step out"          "o" #'dape-step-out
+         :desc "Info buffers"      "b" #'dape-info
+         :desc "Quit"              "q" #'dape-quit)))
+
+(map! :localleader
+      :map gdscript-ts-mode-map
+      (:prefix ("r" . "run")
+       :desc "Open project in Godot" "e" #'gdscript-godot-open-project-in-editor
+       :desc "Run project"           "p" #'gdscript-godot-run-project
+       :desc "Run debug"             "d" #'gdscript-godot-run-project-debug
+       :desc "Run current scene"     "s" #'gdscript-godot-run-current-scene)
+      (:prefix ("d" . "debug (dape)")
+       :desc "Toggle breakpoint" "d" #'dape-breakpoint-toggle
+       :desc "Attach / launch"   "l" #'dape
+       :desc "Continue"          "c" #'dape-continue
+       :desc "Next"              "n" #'dape-next
+       :desc "Step in"           "s" #'dape-step-in
+       :desc "Step out"          "o" #'dape-step-out
+       :desc "Info buffers"      "b" #'dape-info
+       :desc "Quit"              "q" #'dape-quit)
+      (:prefix ("h" . "help")
+       :desc "Browse online API"   "b" #'gdscript-docs-browse-api
+       :desc "Browse API at point" "f" #'gdscript-docs-browse-symbol-at-point))
+#+end_src
+
+*** Game roots and processes
+
+A game's root is the nearest directory above the buffer that holds
+=project.godot=. Outside a game, commands ask which one under
+=my/godot-games-root= to use. Every process is started from the root and
+passed =--path= explicitly.
+
+#+begin_src emacs-lisp
+(defvar my/godot-games-root (expand-file-name "~/games/")
+  "Where game repositories live, one directory per game (ADR-051).")
+
+(defun my/godot-root ()
+  "The current buffer's game root, else one picked from `my/godot-games-root'."
+  (file-name-as-directory
+   (expand-file-name
+    (or (locate-dominating-file default-directory "project.godot")
+        (let ((games (and (file-directory-p my/godot-games-root)
+                          (seq-filter
+                           (lambda (d)
+                             (file-directory-p (expand-file-name d my/godot-games-root)))
+                           (directory-files my/godot-games-root nil "\\`[^.]")))))
+          (unless games (user-error "No games under %s" my/godot-games-root))
+          (expand-file-name (completing-read "Game: " games nil t)
+                            my/godot-games-root))))))
+
+(defun my/godot-design-file (name)
+  "NAME inside the current game's design/ directory."
+  (expand-file-name (concat "design/" name) (my/godot-root)))
+
+(defun my/godot-design-dirs ()
+  "Every existing ~/games/*/design/ directory."
+  (seq-filter #'file-directory-p
+              (file-expand-wildcards
+               (expand-file-name "*/design" my/godot-games-root))))
+
+(defun my/godot--spawn (name program &rest args)
+  "Start PROGRAM with ARGS asynchronously, output in buffer *NAME*."
+  (unless (executable-find program)
+    (user-error "%s is not on PATH (see Game development tooling)" program))
+  (let ((proc (apply #'start-process name (format "*%s*" name) program args)))
+    (set-process-query-on-exit-flag proc nil)
+    proc))
+
+(defun my/godot--compile (command)
+  "Run shell COMMAND from the current game root in a compilation buffer."
+  (let ((default-directory (my/godot-root)))
+    (compile command)))
+
+(defun my/godot-editor ()
+  "Open the current game in the Godot editor."
+  (interactive)
+  (let ((root (my/godot-root)))
+    (my/godot--spawn "godot editor" "godot" "-e" "--path" root)))
+
+(defun my/godot-run ()
+  "Run the current game."
+  (interactive)
+  (let ((root (my/godot-root)))
+    (my/godot--spawn "godot run" "godot" "--path" root)))
+
+(defun my/godot-run-scene ()
+  "Run the buffer's scene: the .tscn itself, or the one beside a script."
+  (interactive)
+  (let* ((file (or buffer-file-name (user-error "Buffer is not visiting a file")))
+         (scene (if (string-suffix-p ".tscn" file)
+                    file
+                  (concat (file-name-sans-extension file) ".tscn")))
+         (root (my/godot-root)))
+    (unless (file-exists-p scene)
+      (user-error "No scene for this buffer: %s" scene))
+    (my/godot--spawn "godot scene" "godot" "--path" root
+                     (concat "res://" (file-relative-name scene root)))))
+
+(defun my/godot-test ()
+  "Run the current game's GdUnit4 suite headless."
+  (interactive)
+  ;; `process-environment', not `compilation-environment': the latter is not
+  ;; special until compile.el loads, so a `let' of it here would be lexical.
+  (with-environment-variables
+      (("GODOT_BIN" (or (executable-find "godot")
+                        (user-error "godot is not on PATH"))))
+    (my/godot--compile "bash addons/gdUnit4/runtest.sh -a res://test")))
+
+(defun my/godot-publish (dir target)
+  "Push export DIR to itch.io TARGET (user/game:channel) with butler.
+Credentials are butler's own (`butler login'); nothing is stored here."
+  (interactive
+   (let ((root (my/godot-root)))
+     (list (read-directory-name "Export directory: "
+                                (expand-file-name "build/" root) nil t)
+           (read-string "butler target (user/game:channel): "))))
+  (unless (executable-find "butler") (user-error "butler is not on PATH"))
+  (compile (mapconcat #'shell-quote-argument
+                      (list "butler" "push" (expand-file-name dir) target)
+                      " ")))
+#+end_src
+
+*** Headless LSP
+
+Godot serves GDScript's LSP from the editor, on TCP 6005, and Doom's =+lsp=
+connects there. With the editor closed, =SPC G l= starts the same server
+headless, so completion and diagnostics (the agent's included) keep working.
+
+There is one port, so there is one server. Starting it for a second game stops
+the first, and it won't start while the editor is open, because the editor
+already holds 6005. It stops when the last buffer visiting its game is killed.
+
+#+begin_src emacs-lisp
+(defvar my/godot-lsp-process nil
+  "The headless Godot LSP process; its `root' property is the game it serves.")
+
+(defun my/godot-lsp-stop ()
+  "Stop the headless Godot LSP, if one is running."
+  (interactive)
+  (when (process-live-p my/godot-lsp-process)
+    (signal-process my/godot-lsp-process 'TERM)
+    (message "Stopped headless Godot LSP for %s"
+             (process-get my/godot-lsp-process 'root)))
+  (setq my/godot-lsp-process nil))
+
+(defun my/godot-lsp-toggle ()
+  "Start or stop the headless Godot LSP for the current game."
+  (interactive)
+  (let ((root (my/godot-root)))
+    (if (and (process-live-p my/godot-lsp-process)
+             (equal (process-get my/godot-lsp-process 'root) root))
+        (my/godot-lsp-stop)
+      (my/godot-lsp-stop)
+      (setq my/godot-lsp-process
+            (my/godot--spawn "godot lsp" "godot" "--headless" "--editor"
+                             "--path" root "--lsp-port" "6005"))
+      (process-put my/godot-lsp-process 'root root)
+      (message "Headless Godot LSP starting for %s; M-x lsp-workspace-restart once it is up"
+               root))))
+
+(defun my/godot-lsp-maybe-stop-h ()
+  "Stop the headless LSP when the last buffer of its game is killed."
+  (when-let* (((process-live-p my/godot-lsp-process))
+              (file buffer-file-name)
+              (root (process-get my/godot-lsp-process 'root))
+              ((string-prefix-p root (expand-file-name file))))
+    (unless (seq-some (lambda (b)
+                        (and (not (eq b (current-buffer)))
+                             (buffer-file-name b)
+                             (string-prefix-p root (expand-file-name (buffer-file-name b)))))
+                      (buffer-list))
+      (my/godot-lsp-stop))))
+
+(add-hook 'kill-buffer-hook #'my/godot-lsp-maybe-stop-h)
+#+end_src
+
+*** Dialogue Manager mode
+
+=dialogue-manager-mode= covers Dialogue Manager v4.3's =.dialogue= syntax:
+font-lock, imenu over cues, and =gd= / =SPC m j= to jump to the target of a
+=>= or =><= (or to the cue named at point, following =alias/cue= through an
+=import=). =SPC m w= counts the words a player reads.
+
+Linting (dangling jumps, unknown speakers, missing static IDs, unreviewed
+=[#ai-draft]= lines) and per-speaker word counts live in the game template as
+=tools/dialogue_lint.py=, so CI and Emacs run one implementation:
+=SPC G L= and =SPC G w=.
+
+The code below is plain Emacs Lisp with no Doom macros, so it loads under
+=emacs -Q=. The Doom wiring comes after it.
+
+#+begin_src emacs-lisp
+;; Dialogue Manager v4.3 syntax: a small derived mode, no package. Lint and
+;; per-speaker counts live in the game template (tools/dialogue_lint.py) so CI
+;; and Emacs share one implementation; see `SPC G L' / `SPC G w'.
+(defconst dialogue-manager--speaker-blocklist
+  "\\`\\(?:\\(?:el\\)?if\\|else\\|match\\|when\\|while\\|import\\|set\\|do!?\\)\\_>\\|[=<>()\"]"
+  "A \"Name:\" prefix matching this is a condition or code, not a speaker.")
+
+(defconst dialogue-manager--speaker-re
+  "^[ \t]*\\(?:|[ \t]*\\)?\\([^:\n#~=$%[-][^:\n]*?\\):[ \t]"
+  "A character line, `Name: text', or a simultaneous one, `| Name: text'.")
+
+(defun dialogue-manager--match-speaker (limit)
+  "Font-lock matcher: the next speaker name before LIMIT."
+  (let (found)
+    (while (and (not found)
+                (re-search-forward dialogue-manager--speaker-re limit t))
+      (unless (string-match-p dialogue-manager--speaker-blocklist
+                              (match-string 1))
+        (setq found t)))
+    found))
+
+(defconst dialogue-manager-font-lock-keywords
+  `(("^[ \t]*\\(##.*\\)" 1 font-lock-doc-face)        ; translator note
+    ("^[ \t]*\\(#.*\\)" 1 font-lock-comment-face)
+    ("[ \t]\\(##[ \t].*\\)$" 1 font-lock-doc-face)     ; trailing translator note
+    ("\\[#ai-draft\\]" 0 font-lock-warning-face)      ; unreviewed AI text
+    ("^[ \t]*\\(~\\)[ \t]+\\([^ \t\n]+\\)"
+     (1 font-lock-keyword-face) (2 font-lock-function-name-face))
+    ("\\(=><?\\)[ \t]*\\(?:\\(END!?\\)[ \t]*$\\|\\([^ \t\n]+\\)\\)"
+     (1 font-lock-keyword-face)
+     (2 font-lock-constant-face nil t)
+     (3 font-lock-function-name-face nil t))
+    ("^[ \t]*\\(import\\)[ \t]+\\(\"[^\"\n]*\"\\)[ \t]+\\(as\\)[ \t]+\\([[:alnum:]_]+\\)"
+     (1 font-lock-keyword-face) (2 font-lock-string-face)
+     (3 font-lock-keyword-face) (4 font-lock-variable-name-face))
+    ("^[ \t]*\\(\\(?:el\\)?if\\|else\\|match\\|when\\|while\\)\\_>"
+     1 font-lock-keyword-face)
+    ("^[ \t]*\\(\\$>>?\\|set\\|do!?\\)[ \t]" 1 font-lock-preprocessor-face)
+    ("^[ \t]*\\(%[0-9]*\\)[ \t]" 1 font-lock-builtin-face)  ; random line
+    ("^[ \t]*\\(-\\)[ \t]" 1 font-lock-builtin-face)        ; response
+    (dialogue-manager--match-speaker 1 font-lock-variable-name-face)
+    ("\\[ID:[^]\n]*\\]" . font-lock-constant-face)
+    ("\\[#[^]\n]*\\]" . font-lock-type-face)
+    ("\\[\\[[^]\n]*\\]\\]" . font-lock-string-face)       ; [[a|b|c]]
+    ("\\[/?\\(?:if\\|else\\|do!?\\|set\\|wait\\|speed\\|next\\|signal\\)\\_>[^]\n]*\\]"
+     . font-lock-keyword-face)
+    ("{{[^}\n]*}}" . 'font-lock-variable-use-face))
+  "Font-lock for `dialogue-manager-mode'.")
+
+(defun dialogue-manager--jump-target ()
+  "The cue this line jumps to, or the symbol at point."
+  (save-excursion
+    (beginning-of-line)
+    (if (re-search-forward "=><?[ \t]*\\([^ \t\n]+\\)" (line-end-position) t)
+        (match-string-no-properties 1)
+      (thing-at-point 'symbol t))))
+
+(defun dialogue-manager--import-file (alias)
+  "File imported in this buffer as ALIAS, resolving res:// to the game root."
+  (save-excursion
+    (goto-char (point-min))
+    (unless (re-search-forward
+             (format "^[ \t]*import[ \t]+\"res://\\([^\"\n]+\\)\"[ \t]+as[ \t]+%s\\_>"
+                     (regexp-quote alias))
+             nil t)
+      (user-error "No import named %s" alias))
+    (let ((root (or (locate-dominating-file default-directory "project.godot")
+                    (user-error "No project.godot above %s" default-directory))))
+      (expand-file-name (match-string-no-properties 1) root))))
+
+(declare-function xref-push-marker-stack "xref")
+
+(defun dialogue-manager-jump-to-cue (cue)
+  "Jump to CUE: the target of this line's `=>' / `=><', or the symbol at point.
+`alias/cue' follows an `import ... as alias' into that file."
+  (interactive (list (or (dialogue-manager--jump-target)
+                         (user-error "No cue at point"))))
+  (when (member cue '("END" "END!"))
+    (user-error "%s ends the conversation" cue))
+  (let ((buf (current-buffer)) pos)
+    (when (string-match "\\`\\([^/]+\\)/\\(.+\\)\\'" cue)
+      (setq buf (find-file-noselect
+                 (dialogue-manager--import-file (match-string 1 cue)))
+            cue (match-string 2 cue)))
+    (with-current-buffer buf
+      (save-excursion
+        (goto-char (point-min))
+        (when (re-search-forward
+               (format "^[ \t]*~[ \t]+%s[ \t]*$" (regexp-quote cue)) nil t)
+          (setq pos (line-beginning-position)))))
+    (unless pos (user-error "No cue named %s" cue))
+    (require 'xref)
+    (xref-push-marker-stack)
+    (pop-to-buffer-same-window buf)
+    (goto-char pos)))
+
+(defun dialogue-manager--spoken-words (line)
+  "Number of player-facing words on LINE: 0 for code, cues and comments."
+  (if (string-match-p
+       "\\`[ \t]*\\(?:$\\|#\\|~\\|=>\\|import\\_>\\|\\(?:el\\)?if\\_>\\|else\\_>\\|match\\_>\\|when\\_>\\|while\\_>\\|\\$>\\|set[ \t]\\|do!?[ \t]\\)"
+       line)
+      0
+    (let ((s line))
+      (setq s (replace-regexp-in-string "[ \t]##.*\\'" "" s)
+            s (replace-regexp-in-string "=><?.*\\'" "" s)
+            ;; [[a|b|c]] says one of them: count the first.
+            s (replace-regexp-in-string "\\[\\[\\([^]|\n]*\\)[^]\n]*\\]\\]" "\\1" s)
+            s (replace-regexp-in-string "\\[[^]\n]*\\]\\|{{[^}\n]*}}" "" s)
+            s (replace-regexp-in-string
+               "\\`[ \t]*\\(?:%[0-9]*[ \t]+\\)?\\(?:-[ \t]+\\)?\\(?:|[ \t]*\\)?" "" s))
+      (when (and (string-match "\\`\\([^:\n]+?\\):[ \t]" s)
+                 (not (string-match-p dialogue-manager--speaker-blocklist
+                                      (match-string 1 s))))
+        (setq s (substring s (match-end 0))))
+      (seq-count (lambda (w) (string-match-p "[[:alnum:]]" w))
+                 (split-string s)))))
+
+(defun dialogue-manager-word-count (beg end)
+  "Count player-facing words between BEG and END (region, else buffer).
+Per-speaker counts: `SPC G w', which runs the template's lint with --words."
+  (interactive (if (use-region-p)
+                   (list (region-beginning) (region-end))
+                 (list (point-min) (point-max))))
+  (let ((n (apply #'+ (mapcar #'dialogue-manager--spoken-words
+                              (split-string (buffer-substring-no-properties beg end)
+                                            "\n")))))
+    (when (called-interactively-p 'interactive)
+      (message "%d words of dialogue" n))
+    n))
+
+(define-derived-mode dialogue-manager-mode text-mode "Dialogue"
+  "Major mode for Godot Dialogue Manager (v4.3) `.dialogue' files."
+  (setq-local comment-start "# "
+              comment-start-skip "#+[ \t]*"
+              font-lock-defaults '(dialogue-manager-font-lock-keywords t)
+              imenu-generic-expression '((nil "^[ \t]*~[ \t]+\\([^ \t\n]+\\)" 1))
+              indent-tabs-mode t))      ; Dialogue Manager indents with tabs
+
+(add-to-list 'auto-mode-alist '("\\.dialogue\\'" . dialogue-manager-mode))
+
+(set-lookup-handlers! 'dialogue-manager-mode
+  :definition #'dialogue-manager-jump-to-cue)
+
+(map! :localleader
+      :map dialogue-manager-mode-map
+      :desc "Jump to cue" "j" #'dialogue-manager-jump-to-cue
+      :desc "Word count"  "w" #'dialogue-manager-word-count)
+
+(defun my/godot-dialogue-lint (&optional words)
+  "Lint the current game's dialogue; with WORDS, count words per speaker."
+  (interactive "P")
+  (my/godot--compile (concat "python3 tools/dialogue_lint.py"
+                             (when words " --words"))))
+#+end_src
+
+*** Game repositories in the GTD layer
+
+Every =~/games/*/design/= directory joins =org-agenda-files= and Vulpea's
+index, and each game's =tasks.org= becomes a refile target down to level 2.
+This is scanned once at load, the same depth-1 tradeoff
+[[id:adr-org-agenda-capture-basics][ADR-017]] accepts, so a game made with
+=SPC G n= needs a reload before it shows up in those three. The capture
+templates and the =g= view don't need one, because they find files when they
+run.
+
+The Vulpea setting has to come before =vulpea-db-autosync-mode= starts, and it
+does: Vulpea is deferred to first input, and this runs when =config.el= loads.
+It widens what the "Note management: Vulpea" section leaves at its default.
+
+The playtest template files each session as a =TODO= tagged =:playtest:=. The
+TODO means it hasn't been triaged into tasks yet, which is what the
+=playtest-triage= skill does. Inbox capture is unchanged: game tasks still go
+through =~/org/todo.org= and get refiled from there.
+
+#+begin_src emacs-lisp
+(defconst my/godot-context-tags
+  '("@godot" "@blender" "@writing" "@art" "@audio" "@playtest")
+  "GTD context tags for game work (ADR-051).")
+
+(setq vulpea-db-sync-directories
+      (append (if (boundp 'vulpea-db-sync-directories)
+                  vulpea-db-sync-directories
+                (list org-directory))
+              (my/godot-design-dirs)))
+
+(after! org
+  (let ((dirs (my/godot-design-dirs)))
+    (setq org-agenda-files (append org-agenda-files dirs))
+    (when-let* ((tasks (seq-filter #'file-exists-p
+                                   (mapcar (lambda (d) (expand-file-name "tasks.org" d))
+                                           dirs))))
+      (add-to-list 'org-refile-targets `(,tasks :maxlevel . 2) t)))
+
+  (dolist (tag my/godot-context-tags)
+    (add-to-list 'org-tag-alist (list tag) t))
+
+  (setq org-capture-templates
+        (append
+         org-capture-templates
+         `(("G" "Game")
+           ("Gp" "Playtest session" entry
+            (file ,(lambda () (my/godot-design-file "playtests.org")))
+            ,(concat "* TODO Playtest: %^{Tester} on %^{Build} :playtest:\n"
+                     ":PROPERTIES:\n:TESTER: %\\1\n:BUILD: %\\2\n:END:\n%U\n"
+                     "** Goals\n%?\n** Observations\n** Actions\n")
+            :empty-lines 1)
+           ("Gb" "Bug" entry
+            (file+headline ,(lambda () (my/godot-design-file "tasks.org")) "Bugs")
+            "* TODO %? :bug:\n%U\n%a" :empty-lines 1)
+           ("Gj" "Devlog entry" entry
+            (file+olp+datetree ,(lambda () (my/godot-design-file "devlog.org")))
+            "* %?\n%U"))))
+
+  ;; Settings are evaluated when the view is built, so the game list is fresh.
+  (add-to-list
+   'org-agenda-custom-commands
+   `("g" "Game development — weekly review"
+     ((tags "project+DEADLINE<>\"\"/-DONE-REJECTED"
+            ((org-agenda-overriding-header "Milestones")
+             (org-agenda-sorting-strategy '(deadline-up))))
+      ,@(mapcar (lambda (tag)
+                  `(tags-todo ,(concat tag "/TODO|IN-PROGRESS")
+                              ((org-agenda-overriding-header
+                                ,(concat "Next actions " tag)))))
+                my/godot-context-tags)
+      (todo "BLOCKED" ((org-agenda-overriding-header "Blocked")))
+      (tags-todo "playtest/TODO"
+                 ((org-agenda-overriding-header "Playtests to triage"))))
+     ((org-agenda-files (my/godot-design-dirs))))
+   t))
+#+end_src
+
+*** New game from the template
+
+=SPC G n= clones =~/src/godot-template= if it exists, and
+=Meta-James/godot-template= otherwise, into =~/games/<dir>=. It then drops the
+template's history, runs the template's own =scripts/init-project.sh <Name>=,
+and starts a fresh repository with Git LFS enabled locally. The template's
+=.gitattributes= is already in place, so LFS covers the first commit.
+
+#+begin_src emacs-lisp
+(defvar my/godot-template-repo "git@github.com:Meta-James/godot-template.git"
+  "Remote template for `my/godot-new-game'.")
+
+(defvar my/godot-template-local (expand-file-name "~/src/godot-template/")
+  "Local template checkout, preferred over `my/godot-template-repo'.")
+
+(defun my/godot--run (program &rest args)
+  "Run PROGRAM with ARGS synchronously; signal an error with its output on failure."
+  (with-temp-buffer
+    (let ((status (apply #'call-process program nil t nil args)))
+      (unless (eql status 0)
+        (error "%s %s failed (%s): %s" program (string-join args " ")
+               status (string-trim (buffer-string)))))))
+
+(defun my/godot-new-game (dir name)
+  "Scaffold game NAME in DIR under `my/godot-games-root' from the template."
+  (interactive
+   (let ((dir (read-string "Game directory (under ~/games): ")))
+     (list dir (read-string "Project name: "
+                            (capitalize (replace-regexp-in-string "[-_]" " " dir))))))
+  (unless (string-match-p "\\`[A-Za-z0-9][A-Za-z0-9_-]*\\'" dir)
+    (user-error "Directory name: letters, digits, - and _ only"))
+  (let ((dest (expand-file-name dir my/godot-games-root)))
+    (when (file-exists-p dest) (user-error "%s already exists" dest))
+    (make-directory my/godot-games-root t)
+    (my/godot--run "git" "clone"
+                   (if (file-directory-p my/godot-template-local)
+                       my/godot-template-local
+                     my/godot-template-repo)
+                   dest)
+    (delete-directory (expand-file-name ".git" dest) t)
+    (let ((default-directory (file-name-as-directory dest)))
+      (my/godot--run "bash" "scripts/init-project.sh" name)
+      (my/godot--run "git" "init")
+      (my/godot--run "git" "lfs" "install" "--local")
+      ;; The template's CI can't see `gamedev-pins', so the pin drift check
+      ;; lives here: template `.godot-version' vs. the installed engine.
+      (let ((want (string-trim (with-temp-buffer
+                                 (insert-file-contents ".godot-version")
+                                 (buffer-string))))
+            (have (and (executable-find "godot")
+                       (car (process-lines "godot" "--version")))))
+        (unless (and have (string-prefix-p (concat want ".") have))
+          (display-warning 'godot
+                           (format "Template pins Godot %s, installed is %s"
+                                   want (or have "none"))))))
+    (find-file (expand-file-name "design/gdd.org" dest))
+    (message "Scaffolded %s; reload for it to join the agenda and Vulpea" dest)))
+#+end_src
+
+*** The =SPC G= prefix
+
+The table is in ADR-051. =SPC G= was free on this host when it was checked on
+2026-12-22.
+
+#+begin_src emacs-lisp
+(map! :leader
+      (:prefix ("G" . "game dev")
+       :desc "New game from template"  "n" #'my/godot-new-game
+       :desc "Open GDD"                "g" (cmd! (find-file (my/godot-design-file "gdd.org")))
+       :desc "Design directory"        "d" (cmd! (dired (my/godot-design-file "")))
+       :desc "Game agenda"             "a" (cmd! (org-agenda nil "g"))
+       :desc "Capture playtest"        "p" (cmd! (org-capture nil "Gp"))
+       :desc "Capture bug"             "b" (cmd! (org-capture nil "Gb"))
+       :desc "Capture devlog entry"    "j" (cmd! (org-capture nil "Gj"))
+       :desc "Open in Godot editor"    "e" #'my/godot-editor
+       :desc "Run project"             "r" #'my/godot-run
+       :desc "Run current scene"       "s" #'my/godot-run-scene
+       :desc "Toggle headless LSP"     "l" #'my/godot-lsp-toggle
+       :desc "Open Blender"            "B" (cmd! (my/godot--spawn "blender" "blender"))
+       :desc "Run GdUnit4 tests"       "t" #'my/godot-test
+       :desc "Lint dialogue"           "L" #'my/godot-dialogue-lint
+       :desc "Word counts per speaker" "w" (cmd! (my/godot-dialogue-lint t))
+       :desc "Publish with butler"     "P" #'my/godot-publish))
+#+end_src
+
+*** gptel directives for game writing
+
+These join the directives in the gptel section and are picked from
+=gptel-rewrite='s or =gptel-menu='s directive list. The voice and lore checks
+need the relevant =lore/= notes in gptel's context first (=SPC o l a= or
+=gptel-add-file=). They read and report; they don't rewrite.
+
+#+begin_src emacs-lisp
+(after! gptel
+  (setf (alist-get 'voice gptel-directives)
+        "You are a narrative editor. The context holds a lore note for each speaker. For each line of the following Godot Dialogue Manager dialogue, check it against its speaker's voice, vocabulary, knowledge and relationships as the lore note describes them. List every line that is out of character, with the line, the reason, and a suggested in-voice rewrite. Do not change lines that are fine.")
+  (setf (alist-get 'lore gptel-directives)
+        "You are a continuity editor. The context holds this game's lore notes. Check the following text against them for contradictions in names, places, dates, events, rules of the world and what each character knows. List each inconsistency with the conflicting lore citation. Say so plainly if there are none. Do not invent lore.")
+  (setf (alist-get 'barks gptel-directives)
+        "Write 8 short variants of the following game bark (an ambient one-line utterance), keeping the speaker's voice and the bark's intent and length. Output them as Godot Dialogue Manager lines in the form `Speaker: text [#ai-draft]`, one per line, with nothing else.")
+  (setf (alist-get 'gdd-critique gptel-directives)
+        "You are a senior game designer reviewing a game design document section. Critique it for: a clear player fantasy and core loop; unstated assumptions; scope a solo developer can ship; missing failure states, edge cases and onboarding; and conflicts with the rest of the design. Give a prioritised list of concrete problems and questions. Do not rewrite the document.")
+  (setf (alist-get 'balance-critique gptel-directives)
+        "You are a game balance analyst. The following is a balance table (an Org table or CSV of stats, costs, rates or curves). Identify dominant or useless options, degenerate combinations, discontinuities and outliers in the progression, and values that break the stated design intent. Show the arithmetic behind each finding and suggest specific numeric changes."))
+#+end_src
+
+*** Translations: po-mode
+
+Dialogue Manager turns static line IDs into PO msgids and =##= notes into
+translator comments. The template keeps =locale/*.pot= and =*.po=; this edits
+them, and =msgfmt= (gettext) compiles them.
+
+#+begin_src emacs-lisp
+(use-package! po-mode
+  :mode "\\.pot?\\'")
+#+end_src
+
+*** Agent setup: Godot projects with AI integration
+
+How to stand up a Godot project with this integration. It's written for
+agents, and =AGENTS.md= points here.
+
+- *Stack and pins.* Godot 4.7.x (standard build), Blender 5.2 LTS, gdtoolkit
+  4.x, =uv=, =git-lfs= and =gettext=. Every version and checksum is in the
+  =gamedev-pins= table in "Game development tooling" at the end of this file,
+  and only there. =godot-install= and =blender-install= install from it;
+  =--check= reports drift. Don't copy a version number anywhere else.
+- *Scaffold.* Use =SPC G n= (=my/godot-new-game=). Don't make a game by hand.
+  It creates =~/games/<dir>/= from =Meta-James/godot-template= (or
+  =~/src/godot-template=), runs =scripts/init-project.sh <Name>=, =git init=
+  and =git lfs install --local=.
+- *What the template contains.*
+  - =project.godot=, a Git LFS =.gitattributes= and Godot's =.gitignore=.
+  - Addons pinned by tag and checksum: GdUnit4, Dialogue Manager, godot-ai and
+    Aseprite Wizard.
+  - =design/=: =one-pager.org=, =gdd.org=, =tasks.org= (milestones as
+    =:project:= headings with DEADLINEs, and a "Bugs" heading),
+    =playtests.org=, =devlog.org= and =lore/=.
+  - =locale/= (POT and PO), =test/= for GdUnit4, =tools/dialogue_lint.py=,
+    and CI. On push, CI runs gdlint, gdformat, GdUnit4 and the dialogue lint.
+    On a tag it exports, and its butler job is off by default.
+  - =CLAUDE.md= and =AGENTS.md=.
+  - =.mcp.json= with godot-ai, aseprite-mcp, and mcp-for-blender run with
+    =BLENDER_MCP_SAFE_MODE=1= and =DISABLE_TELEMETRY=true=.
+  - =.claude/skills/=: =godot-conventions=, =write-dialogue= (reads =lore/=
+    first), =playtest-triage= and =scene-review=.
+- *Global MCP.* context7 is the only global server, added with
+  =claude mcp add= at user scope. It gives version-accurate Godot 4 docs, so
+  the agent stops emitting Godot 3 GDScript.
+- *Godot editor settings* (outside this repo, so set them by hand):
+  - Text Editor > External: Use External Editor on, Exec Path =emacsclient=,
+    Exec Flags =-n +{line}:{col} {file}=.
+  - Text Editor > Behavior: Auto Reload Scripts on External Change on.
+  - Network: LSP port 6005, DAP port 6006, both at their defaults.
+  - FileSystem > Import: the Blender path set to =~/.local/bin/blender=.
+- *Security boundaries.*
+  - MCP servers are project-scoped through =.mcp.json=; only context7 is
+    global.
+  - mcp-for-blender always runs in safe mode with telemetry off. Its socket is
+    unauthenticated localhost code execution.
+  - No asset-generation MCPs (image, 3D or audio).
+  - AI-drafted player-facing text carries =[#ai-draft]= until a human reviews
+    it. The lint and CI list what is left.
+  - Never commit secrets, export credentials, keystores or butler's API key.
+    butler keeps its key in its own config, from =butler login=.
+- *Validation.*
+  - =godot-install --check= and =blender-install --check= exit 0.
+  - In a scaffolded game:
+    - =SPC G e= opens the editor, and double-clicking a script lands in Emacs
+      at that line.
+    - LSP attaches with the editor open, and with =SPC G l= when it's closed.
+    - A breakpoint set with =SPC m d d= is hit after =SPC m d l=.
+    - =SPC G t= exits 0, and =SPC G L= flags a seeded dangling jump.
+    - =SPC G p= lands in =design/playtests.org=, and the game shows up in
+      =SPC G a=.
+  - In claude-code-ide (=SPC o l g=) in that game, =/mcp= lists godot-ai,
+    aseprite-mcp and blender (blender while Blender is running).
+
 * Package declarations
 :PROPERTIES:
 :header-args:emacs-lisp: :tangle packages.el
@@ -2614,6 +3259,10 @@ lives in =docs/decisions.org=, and the verified state in =docs/inventory.org=.
 ;; IPC socket, which is how follow-along knows the playback position.
 (package! mpv)
 (package! elfeed-tube-mpv)
+
+;; PO translation files for Godot games (ADR-051). Not in any Doom module;
+;; MELPA builds it from gettext's own po-mode repository.
+(package! po-mode)
 #+end_src
 
 ** Literature notes packages
@@ -2831,7 +3480,7 @@ lands on disk during one sync and only takes effect on the *next* one. The
        ;;fortran           ; in FORTRAN, GOD is REAL (unless declared INTEGER) [+intel +lsp]
        ;;fsharp            ; ML stands for Microsoft's Language [+lsp +tree-sitter]
        ;;fstar             ; (dependent) types and (monadic) effects and Z3
-       ;;gdscript          ; the language you waited for [+lsp +tree-sitter]
+       (gdscript +lsp +tree-sitter) ; the language you waited for [+lsp +tree-sitter]
        ;;(go +lsp)         ; the hipster dialect [+lsp +tree-sitter]
        ;;(graphql +lsp)    ; Give queries a REST [+lsp +tree-sitter]
        graphviz            ; diagrams to confuse yourself even more
@@ -5497,3 +6146,243 @@ fi
 
 exit "$status"
 #+end_src
+
+* Game development tooling
+:PROPERTIES:
+:ID:       literate-gamedev-tooling
+:END:
+
+The install half of [[id:adr-godot-gamedev][ADR-051]]: the engine and the 3D
+tool that the Emacs side of Phase 8 drives, pinned and checksum-verified so the
+laptop gets the same binaries ([[id:adr-multi-host-posture][ADR-039]]). Both
+are official upstream builds, unpacked under =~/.local/opt/= -- ADR-051 rejects
+Flatpak and snap because a sandboxed Blender breaks Godot's =.blend= import.
+
+** The pins
+:PROPERTIES:
+:ID:       literate-gamedev-pins
+:END:
+
+Every version and checksum in this layer is written here, once. The two install
+scripts below read this table through the =gamedev-pins-sh= generator at tangle
+time, so bumping a pin is one row edit and a =doom sync=; nothing else restates
+a version. =%v= in a cell stands for that row's version.
+
+The checksums are the upstream-published ones, copied from the small checksum
+files and never computed locally:
+
+- Godot: =SHA512-SUMS.txt= on the GitHub release,
+  =https://github.com/godotengine/godot/releases/download/<ver>-stable/SHA512-SUMS.txt=.
+  4.7.2 is the newest 4.7.x (no 4.7.3 exists, checked 2026-12-22); ADR-051
+  holds the line at 4.7.x until GdUnit4 supports 4.8. Standard build, not .NET.
+- Blender: =https://download.blender.org/release/Blender5.2/blender-<ver>.sha256=.
+  5.2.6 is the newest 5.2 LTS point release as of 2026-12-22.
+- Aseprite came from Steam (bought 2026-12-22, PROJECT.org 8.6), which updates
+  it, so its row is a note with no URL or checksum and there is deliberately no
+  =aseprite-install=.
+
+#+name: gamedev-pins
+| tool     | version | algo   | checksum                                                                                                                         | url                                                                                          | binary                         | icon                               | note                            |
+|----------+---------+--------+----------------------------------------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------+--------------------------------+------------------------------------+---------------------------------|
+| godot    | 4.7.2   | sha512 | 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65 | https://github.com/godotengine/godot/releases/download/%v-stable/Godot_v%v-stable_linux.x86_64.zip | Godot_v%v-stable_linux.x86_64  |                                    | standard build, not .NET        |
+| blender  | 5.2.6   | sha256 | cb46b4a3f2cb033e4a1813d024ca5b184bd8738194e5aca8e6d313cd8a4cde4e                                                                 | https://download.blender.org/release/Blender5.2/blender-%v-linux-x64.tar.xz                  | blender-%v-linux-x64/blender   | blender-%v-linux-x64/blender.svg   | 5.2 LTS, supported to July 2028 |
+| aseprite | TBD     |        |                                                                                                                                  |                                                                                              |                                |                                    | Steam, auto-updated, not pinned |
+
+Turns one row into the shell variables an install script reads. It fails the
+tangle on a row that is missing or whose checksum is not hex -- a script
+tangled with an empty checksum would otherwise reach =sha512sum -c= with
+nothing to compare, and the safest place to find that out is before the script
+exists. =format "%s"= is there because Org reads a cell like =4.8= as a float.
+
+#+name: gamedev-pins-sh
+#+begin_src emacs-lisp :tangle no :results value :var pins=gamedev-pins tool=""
+(let* ((row (or (assoc tool pins) (error "No %S row in gamedev-pins" tool)))
+       (cell (lambda (i) (format "%s" (nth i row))))
+       (version (funcall cell 1))
+       (expand (lambda (i) (replace-regexp-in-string "%v" version (funcall cell i) t t)))
+       (sh (lambda (s) (format "'%s'" (replace-regexp-in-string "'" "'\\\\''" s)))))
+  (unless (string-match-p "\\`[0-9a-f]\\{64,128\\}\\'" (funcall cell 3))
+    (error "gamedev-pins: %s has no usable checksum" tool))
+  (mapconcat
+   (lambda (pair) (format "%s=%s" (car pair) (funcall sh (cdr pair))))
+   `(("TOOL" . ,tool) ("VERSION" . ,version) ("ALGO" . ,(funcall cell 2))
+     ("SUM" . ,(funcall cell 3)) ("URL" . ,(funcall expand 4))
+     ("BIN" . ,(funcall expand 5)) ("ICON" . ,(funcall expand 6)))
+   "\n"))
+#+end_src
+
+** The install body, shared
+
+One body, noweb-included into both scripts after their pins, so each tangled
+script is self-contained but the logic exists once. What it does, in order:
+
+1. Downloads the pinned archive into a temporary directory *inside*
+   =~/.local/opt/<tool>/=, so the final move is a same-filesystem rename.
+2. Verifies the checksum and dies on a mismatch, before anything is unpacked.
+3. Unpacks to =~/.local/opt/<tool>/<version>/=. An existing, executable
+   version directory is trusted and not re-downloaded; that is what makes a
+   re-run cheap.
+4. Points =~/.local/bin/<tool>= at it with =ln -sfn= to a temporary name and
+   =mv -T= over the old link, so there is no moment with no =godot= on =PATH=.
+5. Writes =~/.local/share/applications/<tool>.desktop=, generated here rather
+   than tangled because its =Exec= and =Icon= paths depend on the pinned
+   version.
+
+Old version directories are left in place: they are the rollback, by
+re-pointing the symlink. Delete them by hand once the new one is trusted.
+
+=--check= changes nothing and exits non-zero on any drift: the version
+directory missing, the symlink missing, broken, or pointing at another version,
+or the =.desktop= entry missing or stale. It is the Validation step ADR-051
+names.
+
+#+name: gamedev-install-body
+#+begin_src sh :tangle no
+OPT="$HOME/.local/opt/$TOOL"
+DEST="$OPT/$VERSION"
+TARGET="$DEST/$BIN"
+LINK="$HOME/.local/bin/$TOOL"
+DESKTOP="$HOME/.local/share/applications/$TOOL.desktop"
+ME="$TOOL-install"
+CHECK=0
+
+die() { echo "$ME: $*" >&2; exit 1; }
+
+case "${1:-}" in
+    "")        ;;
+    --check)   CHECK=1 ;;
+    -h|--help) echo "Usage: $ME [--check]   (installs $TOOL $VERSION; --check reports drift, changes nothing)"; exit 0 ;;
+    *)         die "unknown argument: $1" ;;
+esac
+
+desktop_entry() {
+    cat <<EOF
+# Generated by $ME from ~/.config/doom/config.org -- re-run it, do not edit.
+# See docs/decisions.org ADR-051.
+[Desktop Entry]
+Type=Application
+Name=${TOOL^} $VERSION
+Exec=$LINK %F
+${ICON:+Icon=$DEST/$ICON
+}Terminal=false
+Categories=Development;Graphics;
+EOF
+}
+
+echo "$TOOL $VERSION -> $DEST"
+
+if [ "$CHECK" -eq 1 ]; then
+    status=0
+    if [ -x "$TARGET" ]; then echo "  present      $TARGET"
+    else                      echo "  NOT INSTALLED $TARGET"; status=1; fi
+    current="$(readlink "$LINK" || true)"
+    if   [ -z "$current" ];           then echo "  NO SYMLINK   $LINK"; status=1
+    elif [ "$current" != "$TARGET" ]; then echo "  DIFFERS      $LINK -> $current, want $TARGET"; status=1
+    elif [ ! -e "$LINK" ];            then echo "  BROKEN       $LINK -> $current"; status=1
+    else                                   echo "  in sync      $LINK"; fi
+    if   [ ! -f "$DESKTOP" ];                      then echo "  NO ENTRY     $DESKTOP"; status=1
+    elif ! cmp -s "$DESKTOP" <(desktop_entry);     then echo "  DIFFERS      $DESKTOP"; status=1
+    else                                                echo "  in sync      $DESKTOP"; fi
+    exit "$status"
+fi
+
+if [ -x "$TARGET" ]; then
+    echo "  present      $TARGET"
+else
+    for cmd in curl "${ALGO}sum" unzip tar; do
+        command -v "$cmd" >/dev/null 2>&1 || die "$cmd not found"
+    done
+    mkdir -p "$OPT"
+    tmp="$(mktemp -d "$OPT/.install.XXXXXX")"
+    trap 'rm -rf "$tmp"' EXIT
+    archive="$tmp/${URL##*/}"
+    curl -fL --retry 3 -o "$archive" "$URL" || die "could not fetch $URL"
+    echo "$SUM  $archive" | "${ALGO}sum" -c --quiet - \
+        || die "checksum MISMATCH for ${URL##*/} -- not installing it"
+    mkdir "$tmp/root"
+    case "$archive" in
+        *.zip) unzip -q "$archive" -d "$tmp/root" ;;
+        *)     tar -xf "$archive" -C "$tmp/root" ;;
+    esac
+    [ -x "$tmp/root/$BIN" ] || die "archive has no executable $BIN"
+    rm -rf "$DEST"
+    mv "$tmp/root" "$DEST"
+    echo "  installed    $TARGET"
+fi
+
+mkdir -p "${LINK%/*}" "${DESKTOP%/*}"
+ln -sfn "$TARGET" "$LINK.new" && mv -Tf "$LINK.new" "$LINK"
+echo "  linked       $LINK"
+desktop_entry > "$DESKTOP.new" && mv -f "$DESKTOP.new" "$DESKTOP"
+echo "  wrote        $DESKTOP"
+#+end_src
+
+** ~/.local/bin/godot-install
+
+: godot-install            # install the pinned Godot; safe to re-run
+: godot-install --check    # report drift, change nothing
+
+#+begin_src sh :tangle ~/.local/bin/godot-install :shebang "#!/usr/bin/env bash" :tangle-mode (identity #o700) :noweb yes
+# Generated from ~/.config/doom/config.org -- edit there, not here.
+# Any change made directly to this file is lost on the next tangle.
+# See docs/decisions.org ADR-035 (why this is tangled) and ADR-051 (this layer).
+set -euo pipefail
+<<gamedev-pins-sh(tool="godot")>>
+<<gamedev-install-body>>
+#+end_src
+
+** ~/.local/bin/blender-install
+
+: blender-install            # install the pinned Blender; safe to re-run
+: blender-install --check    # report drift, change nothing
+
+#+begin_src sh :tangle ~/.local/bin/blender-install :shebang "#!/usr/bin/env bash" :tangle-mode (identity #o700) :noweb yes
+# Generated from ~/.config/doom/config.org -- edit there, not here.
+# Any change made directly to this file is lost on the next tangle.
+# See docs/decisions.org ADR-035 (why this is tangled) and ADR-051 (this layer).
+set -euo pipefail
+<<gamedev-pins-sh(tool="blender")>>
+<<gamedev-install-body>>
+#+end_src
+
+** State outside this repository
+:PROPERTIES:
+:ID:       literate-gamedev-external-state
+:END:
+
+Godot keeps its editor settings in =~/.config/godot/editor_settings-4.*.tres=,
+which Godot rewrites on every exit, so they cannot be tangled. They are set
+once by hand in *Editor > Editor Settings* (enable *Advanced Settings*) and
+recorded here, as ADR-051's Consequences require -- the same treatment
+Tridactyl's native messenger gets in [[id:adr-tridactyl][ADR-050]]:
+
+| Setting                                         | Value                    |
+|-------------------------------------------------+--------------------------|
+| =text_editor/external/use_external_editor=      | =true=                   |
+| =text_editor/external/exec_path=                | =emacsclient=            |
+| =text_editor/external/exec_flags=               | =-n +{line}:{col} {file}= |
+| =text_editor/behavior/files/auto_reload_scripts_on_external_change= | =true= |
+| =network/language_server/remote_port=           | =6005=                   |
+| =network/debug_adapter/remote_port=             | =6006=                   |
+| =filesystem/import/blender/blender_path=        | =~/.local/bin/blender= (expanded; Godot does not expand =~=) |
+
+=-n= is what keeps Godot from blocking on Emacs. 6005 and 6006 are Godot's
+defaults, recorded because the Emacs side's LSP and dape configurations
+assume them. The Blender path points at the symlink, not a version
+directory, so a =blender-install= bump needs no change in Godot.
+
+Aseprite's path in the Aseprite Wizard addon is the same kind of state:
+=~/.local/share/Steam/steamapps/common/Aseprite/aseprite= (Steam install).
+
+** System packages, not installed from here
+
+These are ADR-051's remaining system additions. Each is confirmed when it is
+made, per AGENTS.md; neither script installs them, for the reason
+=desktop-install= never runs =apt=:
+
+- =sudo apt install git-lfs gettext= -- LFS for game assets; =msgfmt= for the
+  PO files.
+- =uv= -- runs godot-ai (the Godot MCP) per game repository.
+- =pipx install "gdtoolkit==4.*"= -- =gdformat= and =gdlint=.
+- =fake-bpy-module-5.2= in a pipx-managed venv -- =bpy= stubs for pyright. Its
+  minor version tracks the Blender pin above.

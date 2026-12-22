@@ -1439,3 +1439,91 @@ A migration whose last step is irreversible must prove each earlier step
 between the install and anything that moves data. The snapshot is what turned
 this into an inconvenience rather than a loss, and it should be treated as the
 reason the ordering matters, not as a reason to skip it.
+
+* ANTICIPATED: Godot gotchas recorded before Phase 8 is installed
+
+The entries below were found while researching
+[[id:adr-godot-gamedev][ADR-051]], before any of the stack existed on the
+machine. None of them has been hit here yet. When one is hit, or proved not to
+apply, change its prefix to RESOLVED, OPEN or NON-ISSUE and add a LOGBOOK line.
+
+** ANTICIPATED: Doom's gdscript =SPC m d= keys only speak the Godot 3 debugger
+:PROPERTIES:
+:ID:       tshoot-gdscript-spc-m-d-godot3
+:END:
+
+=modules/lang/gdscript/config.el:50-55= binds =SPC m d d/b/c/n/s= to
+gdscript-mode's own =gdscript-debug-*= commands. They implement Godot 3's
+debugger protocol, so against Godot 4 they do nothing useful. ADR-051 rebinds
+=SPC m d= to dape. If the keys ever reach the old commands again (a lane B
+regression, or a Doom update that rebinds them after this config), use the
+=SPC d= dape keys directly. The module has no maintainer, so don't wait for an
+upstream fix; dropping the rebind is one of ADR-051's revisit conditions.
+
+** ANTICIPATED: dape's =godot= config ignores =gdscript-ts-mode= buffers
+:PROPERTIES:
+:ID:       tshoot-dape-godot-ts-mode
+:END:
+
+dape's built-in =godot= entry lists =modes (gdscript-mode)= only (=dape.el:240-244=
+at =b04e927=). This config runs =gdscript-ts-mode=, so =dape= in a script
+buffer won't offer =godot= as a candidate. ADR-051 has lane B add
+=gdscript-ts-mode= to that list. If =godot= is missing from =M-x dape=, check
+=(alist-get 'godot dape-configs)= first. The config connects to port 6006, and
+Godot's DAP server runs inside the editor, so the editor has to be open; the
+headless LSP of =SPC G l= does not provide it.
+
+** ANTICIPATED: Godot's LSP exists only while the editor is running
+:PROPERTIES:
+:ID:       tshoot-godot-lsp-needs-editor
+:END:
+
+Godot serves GDScript's LSP from inside the editor, on TCP 6005. There is no
+standalone language server. With the editor closed, lsp-mode reports a
+connection refused and the buffer gets no completion or diagnostics, and
+neither does the agent. Start the headless editor with =SPC G l=, which runs
+=godot --headless --editor --path . --lsp-port 6005=. Don't start it while the
+GUI editor holds the same port.
+
+** ANTICIPATED: eglot reads Godot's LSP port from a file that exists only after Godot's first launch
+:PROPERTIES:
+:ID:       tshoot-eglot-godot-port-tres
+:END:
+
+*Applies only under eglot.* This config uses lsp-mode (=:tools lsp= without
+=+eglot=), whose =lsp-gdscript-port= is a plain defcustom defaulting to 6005
+(=lsp-mode/clients/lsp-gdscript.el:36=), and it covers both =gdscript-mode= and
+=gdscript-ts-mode= (=lsp-mode.el:996-997=). Doom registers
+=gdscript-eglot-contact= for =gdscript-ts-mode= (=gdscript/config.el:67=). That
+function finds the port by reading
+=~/.config/godot/editor_settings-4.X.tres=, which Godot writes only on its
+first launch. On a fresh host, or the laptop
+([[id:adr-multi-host-posture][ADR-039]]), launch Godot once before expecting
+eglot to connect. The behaviour is from research, not from reading
+gdscript-mode's source, which is not installed yet.
+
+** ANTICIPATED: lsp-mode reports errors for notifications from Godot's LSP
+:PROPERTIES:
+:ID:       tshoot-lsp-godot-unknown-notification
+:END:
+
+Godot's LSP sends custom notifications (=gdscript/capabilities= and similar)
+and replies that lsp-mode doesn't recognise, so lsp-mode logs "unknown
+notification" or message-type errors to the echo area. They are noise; LSP
+keeps working. gdscript-mode's README documents a workaround: advice that makes
+lsp-mode ignore those messages. Copy it from the README of the installed
+version rather than from memory, and put it in =config.org= only if the noise
+actually appears under Godot 4.7.
+
+** ANTICIPATED: GdUnit4 and GUT lag new Godot minor releases
+:PROPERTIES:
+:ID:       tshoot-gdunit4-lags-godot
+:END:
+
+Godot 4.8 shipped on 2026-12-10. As of 2026-12-22, GdUnit4 v6.2.x supports up
+to 4.7.1, and GUT had no stable release for 4.8 either. A test framework that
+doesn't support the editor's minor version fails to load, or its headless run
+fails, which breaks =SPC G t= and CI together. This is why ADR-051 pins Godot
+to the newest 4.7.x patch on which GdUnit4 passes headless. Before moving the
+pin, run GdUnit4 headless against the new Godot in a scratch project. Moving
+to 4.8 is the revisit condition "GdUnit4 v7 ships stable".

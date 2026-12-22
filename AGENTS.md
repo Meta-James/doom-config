@@ -17,7 +17,7 @@ Firefox chrome layer does the same: `firefox/user.js`,
 **Edit `config.org`, never the tangled files.** A change written directly to
 `config.el` (or `init.el`, `packages.el`, any of those three dotfiles, anything
 under `firefox/`, the `~/.local/bin/` scripts `pass-backup`,
-`emacs-rebuild`, `firefox-chrome-install`, `emacs-magnet`, `desktop-install`, or
+`emacs-rebuild`, `firefox-chrome-install`, `emacs-magnet`, `desktop-install`, `godot-install`, `blender-install`, or
 the `~/.local/share/applications/` entries `org-protocol.desktop`,
 `emacs-magnet.desktop` and `emacs-mailto.desktop`) is overwritten by the next tangle, which happens on
 every `doom sync` and on every save of `config.org`. Edits to the `init.el` block take effect one sync late —
@@ -27,6 +27,13 @@ Canonical long-form documentation is in `docs/*.org` and `docs/ai/*.org` — rea
 those before making non-trivial changes, don't re-derive architecture from
 scratch. `docs/roadmap.org` and `PROJECT.org` show what phase of work is
 currently active.
+
+## Godot game projects
+
+Setting up or working on a Godot game repository with this configuration's AI
+integration: read `config.org`, heading "Agent setup: Godot projects with AI
+integration" (decision: `docs/decisions.org` ADR-051). Pins live in the
+`gamedev-pins` table under "* Game development tooling".
 
 ## Hard rules
 

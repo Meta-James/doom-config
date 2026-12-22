@@ -150,6 +150,111 @@ Magit for the git-level view, Ediff for the agent's proposed diff specifically,
 Flycheck/LSP diagnostics re-run after any agent edit. No replacement of Magit as
 the git authority.
 
+* Game design (TODO — Phase 8)
+:PROPERTIES:
+:ID:       wf-gamedev
+:END:
+
+The one default workflow for making a Godot game here, as specified by
+[[id:adr-godot-gamedev][ADR-051]]. *None of it is implemented yet.* The steps
+below are the target, not a record. Keys are in the
+[[id:cheat-gamedev][cheatsheet]], and the AI keys in
+[[id:ai-keys-gamedev][keybindings.org]]. Each game lives in =~/games/<name>/=,
+with its design documents in =design/=.
+
+** Capture and review
+
+- *Capture* goes to the Inbox as it does for everything else (=SPC X=, landing
+  in =~/org/todo.org=). Game tasks are refiled from there to the game's
+  =design/tasks.org=, which is a refile target because every
+  =~/games/*/design/= is added at load. Playtest sessions, bugs and devlog
+  entries skip the Inbox and go straight into the current game's files
+  (=SPC G p= / =b= / =j=).
+- *Tasks* carry a context tag (=@godot @blender @writing @art @audio
+  @playtest=) and an effort estimate. Work is timed with =org-clock=.
+  Milestones are =:project:= headings with DEADLINEs.
+- *Weekly review* adds the game agenda view (=SPC G a=) to the usual pass. It
+  shows milestone deadlines, next actions by context, BLOCKED items and the
+  playtest inbox. A game created since Emacs started needs a reload before it
+  shows up.
+
+** Writing loop
+
+1. Write or update the lore notes first: =design/lore/=, with one note per
+   character in =design/lore/characters/=. A speaker is whatever the =#+title:=
+   of a character note says.
+2. Write dialogue in =.dialogue= files (=dialogue-manager-mode=). Navigate cues
+   with =SPC s i=, and jump to the target of a =>= / =><= at point.
+3. Lint with =SPC G L=. It reports dangling jumps, unknown speakers, missing
+   static IDs and lines still tagged =[#ai-draft]=. =SPC G w= gives word counts
+   per cue and per speaker. Both run the game repo's own
+   =tools/dialogue_lint.py=, the same script CI runs.
+4. Optionally check with gptel: the voice directive (a region against the
+   speaker's lore note, added as context), lore consistency, or bark variants.
+   Prose checking is langtool and spelling, as for any other text.
+5. Review by hand. Any line a model wrote carries =[#ai-draft]= until a person
+   has read and accepted it and removed the tag. CI lists any that are left.
+
+** Code loop
+
+1. Godot opens scripts in Emacs: its external-editor setting runs
+   =emacsclient -n +{line}:{col} {file}= (external state, see
+   [[id:inv-gamedev-planned][inventory.org]]).
+2. GDScript buffers use =gdscript-ts-mode= with LSP. With the Godot editor open,
+   the LSP is the editor's own on port 6005. With the editor closed, start the
+   headless LSP with =SPC G l= (see [[id:tshoot-godot-lsp-needs-editor][why]]).
+3. Debug with dape against Godot's DAP on port 6006: the =SPC d= keys, or the
+   rebound =SPC m d=.
+4. Run GdUnit4 headless with =SPC G t=. Format and lint with =gdformat= (=SPC c
+   f=) and =gdlint=. CI runs all three on push.
+5. Larger changes go through =SPC o l g= in the game repo, using the usual
+   [[id:wf-agent][agent workflow]]. The session gets the repo's project MCPs
+   (godot-ai for the scene tree and the editor, aseprite-mcp, and
+   mcp-for-blender in safe mode with telemetry off) and the global context7,
+   which is there so the agent writes Godot 4 code rather than Godot 3. Godot
+   owns =.tscn= files: neither the agent nor a person edits them by hand.
+
+** Asset loop
+
+- *2D:* draw in Aseprite and import through the Aseprite Wizard addon. The path
+  to Aseprite is set in the addon, as external state.
+- *3D:* model in Blender 5.2 LTS and save the =.blend= straight into the
+  project. Godot imports it through the Blender path set in its editor
+  settings. Large binaries are tracked by Git LFS from the first commit.
+- Krita, Audacity, LMMS and jsfxr are hand-installed and not managed here.
+
+** Playtest loop
+
+1. During or after a session, capture it with =SPC G p= into
+   =design/playtests.org= (build, tester, goals, observations, actions).
+2. Run the template's =playtest-triage= skill in the game repo's agent
+   session. It turns observations into GTD tasks in =design/tasks.org=.
+3. Those tasks come up in the next weekly review through =SPC G a=.
+
+** Localisation loop
+
+1. Dialogue Manager's static IDs become PO msgids, and =##= comments become
+   translator notes. Generate the POT into =locale/=.
+2. Translate each language's =.po= in =po-mode=.
+3. Compile with =msgfmt= and check the string in-game.
+
+** Where AI fits, and where it must not
+
+- *Fits:* code (agent and LSP), API lookup (context7), editor and scene
+  inspection through godot-ai, critique of text and design (the gptel
+  directives), and turning playtest notes into tasks.
+- *Drafts only:* dialogue and barks a model writes are tagged =[#ai-draft]=
+  and never ship until a person removes the tag.
+- *Not by default:* no image, 3D or audio generation tools are wired. Anything
+  a player sees or hears is made by a person unless a game opts in on purpose.
+  Steam requires content that players consume to be disclosed if AI generated
+  it, while efficiency tools are exempt. Opting in to generated assets, or
+  shipping AI-drafted text, means filling in that disclosure. This is one of
+  ADR-051's revisit conditions.
+- *Never global:* the Godot, Aseprite and Blender MCPs are per repo.
+  mcp-for-blender runs arbitrary Python over an unauthenticated local socket,
+  so safe mode is not optional.
+
 * Terminal-hosted agent sessions (existing)
 :PROPERTIES:
 :ID:       wf-terminal

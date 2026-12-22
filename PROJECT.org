@@ -1581,7 +1581,11 @@ Lane B can be written before Godot is installed. Its live checks wait for 8.5.
 Primary pixel editor. It is a one-time purchase of about US$20 (confirm on
 aseprite.org) and not a subscription. Pixelorama is dropped.
 
-- [ ] James buys it, preferably on aseprite.org. The direct build can be
+- [X] Bought 2026-12-22 as a Steam key, redeemed. Steam is the install path,
+      so Aseprite updates automatically and is not pinned in =gamedev-pins=.
+      The binary lives under =~/.local/share/Steam/steamapps/common/Aseprite/=,
+      which is the =ASEPRITE_PATH= the template's aseprite MCP entry expects.
+- [ ] (superseded) James buys it, preferably on aseprite.org. The direct build can be
       pinned; Steam is fine if you'd rather have automatic updates. Building
       from source is the free fallback (needs Skia, CMake and Ninja).
 - [ ] If it was bought directly, record its version and checksum in

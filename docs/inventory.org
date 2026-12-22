@@ -385,6 +385,50 @@ by something other than an interactive login shell (systemd user session, a
 display manager, etc.) — otherwise the daemon's =PATH= may not match the
 user's real shell.
 
+** Planned (Phase 8, not yet installed)
+:PROPERTIES:
+:ID:       inv-gamedev-planned
+:END:
+
+*Not verified. Nothing in this subsection is on the machine yet.* It lists what
+[[id:adr-godot-gamedev][ADR-051]] will add, so that the 8.5 merge has a
+checklist to verify against. Move each row into the tables above, with its real
+path and version, once it is installed and checked. The pinned versions
+themselves live in =config.org='s =gamedev-pins= table (lane A), not here.
+
+| Item | Kind | Planned source | Role |
+|------+------+----------------+------|
+| Godot 4.7.x (standard build, not .NET) | binary | official zip, checksum-verified, =godot-install= to =~/.local/opt/godot/<ver>/= | Engine. 4.7.x, not 4.8, see [[id:tshoot-gdunit4-lags-godot][troubleshooting.org]] |
+| Blender 5.2 LTS | binary | official tarball with its =.sha256=, =blender-install= to =~/.local/opt/blender/<ver>/= | 3D assets, imported by Godot as =.blend= |
+| Aseprite | binary | bought by James; pinned in =gamedev-pins= if bought directly, unmanaged if bought through Steam | Primary pixel editor (PROJECT.org 8.6) |
+| =uv= | system package | to be decided at install | Runs godot-ai |
+| =git-lfs= | system package | apt | Binary assets in game repos |
+| =gettext= (=msgfmt=) | system package | apt | Compiles PO files |
+| gdtoolkit 4.x (=gdformat=, =gdlint=) | Python CLI | =pipx install "gdtoolkit==4.*"= | Formatter (=SPC c f=) and linter |
+| =fake-bpy-module-5.2= | Python stubs | pipx-managed venv | pyright completion for =bpy= |
+| context7 | MCP server (global) | =claude mcp add= | Version-accurate Godot 4 API docs for the agent |
+
+*Godot-side external state.* This lives in Godot's editor settings, outside
+this repository, in the same way as Tridactyl's native messenger
+([[id:adr-tridactyl][ADR-050]]). Set it by hand after Godot's first launch:
+
+| Setting | Value |
+|---------+-------|
+| =text_editor/external/use_external_editor= | on |
+| =text_editor/external/exec_path= | =emacsclient= |
+| =text_editor/external/exec_flags= | =-n +{line}:{col} {file}= |
+| =text_editor/behavior/files/auto_reload_scripts_on_external_change= | on |
+| =network/language_server/remote_port= | 6005 (the default) |
+| =network/debug_adapter/remote_port= | 6006 (the default) |
+| =filesystem/import/blender/blender_path= | =~/.local/bin/blender= |
+
+The setting keys are from memory of Godot 4's editor settings, not read off a
+4.7 install. Confirm each one in the Editor Settings dialog when they are set.
+
+The settings file, =~/.config/godot/editor_settings-4.X.tres=, does not exist
+until Godot has been launched once. See
+[[id:tshoot-eglot-godot-port-tres][troubleshooting.org]] for why that matters.
+
 * Credential state
 :PROPERTIES:
 :ID:       inv-credentials
