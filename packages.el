@@ -95,6 +95,10 @@
 (package! mpv)
 (package! elfeed-tube-mpv)
 
+;; PO translation files for Godot games (ADR-051). Not in any Doom module;
+;; MELPA builds it from gettext's own po-mode repository.
+(package! po-mode)
+
 (package! citar)
 
 ;; org-roam-ui -- not on MELPA as of writing. Recipe confirmed via its own

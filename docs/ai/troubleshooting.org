@@ -1527,3 +1527,9 @@ fails, which breaks =SPC G t= and CI together. This is why ADR-051 pins Godot
 to the newest 4.7.x patch on which GdUnit4 passes headless. Before moving the
 pin, run GdUnit4 headless against the new Godot in a scratch project. Moving
 to 4.8 is the revisit condition "GdUnit4 v7 ships stable".
+
+Seen 2026-12-22: GdUnit4 v6.2.3 refuses to run under =--headless= and exits
+with code 103 ("Headless mode is not supported!"). The gdUnit4-action always
+passes =--headless=, so the template's CI passes =arguments:
+--ignoreHeadlessMode=. Local =runtest.sh= without =--headless= is unaffected.
+Drop the flag on moving to v7.

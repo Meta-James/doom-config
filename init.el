@@ -147,7 +147,7 @@
        ;;fortran           ; in FORTRAN, GOD is REAL (unless declared INTEGER) [+intel +lsp]
        ;;fsharp            ; ML stands for Microsoft's Language [+lsp +tree-sitter]
        ;;fstar             ; (dependent) types and (monadic) effects and Z3
-       ;;gdscript          ; the language you waited for [+lsp +tree-sitter]
+       (gdscript +lsp +tree-sitter) ; the language you waited for [+lsp +tree-sitter]
        ;;(go +lsp)         ; the hipster dialect [+lsp +tree-sitter]
        ;;(graphql +lsp)    ; Give queries a REST [+lsp +tree-sitter]
        graphviz            ; diagrams to confuse yourself even more

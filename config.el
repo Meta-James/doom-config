@@ -2251,6 +2251,466 @@ agenda is being drawn. Authorizing is a user-initiated act: do it once via
 
 ;; ;; Open Workspaces and start programs?
 
+(after! dape
+  (setf (plist-get (alist-get 'godot dape-configs) 'modes)
+        '(gdscript-mode gdscript-ts-mode)))
+
+(after! gdscript-mode
+  (map! :localleader
+        :map gdscript-mode-map
+        (:prefix ("d" . "debug (dape)")
+         :desc "Toggle breakpoint" "d" #'dape-breakpoint-toggle
+         :desc "Attach / launch"   "l" #'dape
+         :desc "Continue"          "c" #'dape-continue
+         :desc "Next"              "n" #'dape-next
+         :desc "Step in"           "s" #'dape-step-in
+         :desc "Step out"          "o" #'dape-step-out
+         :desc "Info buffers"      "b" #'dape-info
+         :desc "Quit"              "q" #'dape-quit)))
+
+(map! :localleader
+      :map gdscript-ts-mode-map
+      (:prefix ("r" . "run")
+       :desc "Open project in Godot" "e" #'gdscript-godot-open-project-in-editor
+       :desc "Run project"           "p" #'gdscript-godot-run-project
+       :desc "Run debug"             "d" #'gdscript-godot-run-project-debug
+       :desc "Run current scene"     "s" #'gdscript-godot-run-current-scene)
+      (:prefix ("d" . "debug (dape)")
+       :desc "Toggle breakpoint" "d" #'dape-breakpoint-toggle
+       :desc "Attach / launch"   "l" #'dape
+       :desc "Continue"          "c" #'dape-continue
+       :desc "Next"              "n" #'dape-next
+       :desc "Step in"           "s" #'dape-step-in
+       :desc "Step out"          "o" #'dape-step-out
+       :desc "Info buffers"      "b" #'dape-info
+       :desc "Quit"              "q" #'dape-quit)
+      (:prefix ("h" . "help")
+       :desc "Browse online API"   "b" #'gdscript-docs-browse-api
+       :desc "Browse API at point" "f" #'gdscript-docs-browse-symbol-at-point))
+
+(defvar my/godot-games-root (expand-file-name "~/games/")
+  "Where game repositories live, one directory per game (ADR-051).")
+
+(defun my/godot-root ()
+  "The current buffer's game root, else one picked from `my/godot-games-root'."
+  (file-name-as-directory
+   (expand-file-name
+    (or (locate-dominating-file default-directory "project.godot")
+        (let ((games (and (file-directory-p my/godot-games-root)
+                          (seq-filter
+                           (lambda (d)
+                             (file-directory-p (expand-file-name d my/godot-games-root)))
+                           (directory-files my/godot-games-root nil "\\`[^.]")))))
+          (unless games (user-error "No games under %s" my/godot-games-root))
+          (expand-file-name (completing-read "Game: " games nil t)
+                            my/godot-games-root))))))
+
+(defun my/godot-design-file (name)
+  "NAME inside the current game's design/ directory."
+  (expand-file-name (concat "design/" name) (my/godot-root)))
+
+(defun my/godot-design-dirs ()
+  "Every existing ~/games/*/design/ directory."
+  (seq-filter #'file-directory-p
+              (file-expand-wildcards
+               (expand-file-name "*/design" my/godot-games-root))))
+
+(defun my/godot--spawn (name program &rest args)
+  "Start PROGRAM with ARGS asynchronously, output in buffer *NAME*."
+  (unless (executable-find program)
+    (user-error "%s is not on PATH (see Game development tooling)" program))
+  (let ((proc (apply #'start-process name (format "*%s*" name) program args)))
+    (set-process-query-on-exit-flag proc nil)
+    proc))
+
+(defun my/godot--compile (command)
+  "Run shell COMMAND from the current game root in a compilation buffer."
+  (let ((default-directory (my/godot-root)))
+    (compile command)))
+
+(defun my/godot-editor ()
+  "Open the current game in the Godot editor."
+  (interactive)
+  (let ((root (my/godot-root)))
+    (my/godot--spawn "godot editor" "godot" "-e" "--path" root)))
+
+(defun my/godot-run ()
+  "Run the current game."
+  (interactive)
+  (let ((root (my/godot-root)))
+    (my/godot--spawn "godot run" "godot" "--path" root)))
+
+(defun my/godot-run-scene ()
+  "Run the buffer's scene: the .tscn itself, or the one beside a script."
+  (interactive)
+  (let* ((file (or buffer-file-name (user-error "Buffer is not visiting a file")))
+         (scene (if (string-suffix-p ".tscn" file)
+                    file
+                  (concat (file-name-sans-extension file) ".tscn")))
+         (root (my/godot-root)))
+    (unless (file-exists-p scene)
+      (user-error "No scene for this buffer: %s" scene))
+    (my/godot--spawn "godot scene" "godot" "--path" root
+                     (concat "res://" (file-relative-name scene root)))))
+
+(defun my/godot-test ()
+  "Run the current game's GdUnit4 suite headless."
+  (interactive)
+  ;; `process-environment', not `compilation-environment': the latter is not
+  ;; special until compile.el loads, so a `let' of it here would be lexical.
+  (with-environment-variables
+      (("GODOT_BIN" (or (executable-find "godot")
+                        (user-error "godot is not on PATH"))))
+    (my/godot--compile "bash addons/gdUnit4/runtest.sh -a res://test")))
+
+(defun my/godot-publish (dir target)
+  "Push export DIR to itch.io TARGET (user/game:channel) with butler.
+Credentials are butler's own (`butler login'); nothing is stored here."
+  (interactive
+   (let ((root (my/godot-root)))
+     (list (read-directory-name "Export directory: "
+                                (expand-file-name "build/" root) nil t)
+           (read-string "butler target (user/game:channel): "))))
+  (unless (executable-find "butler") (user-error "butler is not on PATH"))
+  (compile (mapconcat #'shell-quote-argument
+                      (list "butler" "push" (expand-file-name dir) target)
+                      " ")))
+
+(defvar my/godot-lsp-process nil
+  "The headless Godot LSP process; its `root' property is the game it serves.")
+
+(defun my/godot-lsp-stop ()
+  "Stop the headless Godot LSP, if one is running."
+  (interactive)
+  (when (process-live-p my/godot-lsp-process)
+    (signal-process my/godot-lsp-process 'TERM)
+    (message "Stopped headless Godot LSP for %s"
+             (process-get my/godot-lsp-process 'root)))
+  (setq my/godot-lsp-process nil))
+
+(defun my/godot-lsp-toggle ()
+  "Start or stop the headless Godot LSP for the current game."
+  (interactive)
+  (let ((root (my/godot-root)))
+    (if (and (process-live-p my/godot-lsp-process)
+             (equal (process-get my/godot-lsp-process 'root) root))
+        (my/godot-lsp-stop)
+      (my/godot-lsp-stop)
+      (setq my/godot-lsp-process
+            (my/godot--spawn "godot lsp" "godot" "--headless" "--editor"
+                             "--path" root "--lsp-port" "6005"))
+      (process-put my/godot-lsp-process 'root root)
+      (message "Headless Godot LSP starting for %s; M-x lsp-workspace-restart once it is up"
+               root))))
+
+(defun my/godot-lsp-maybe-stop-h ()
+  "Stop the headless LSP when the last buffer of its game is killed."
+  (when-let* (((process-live-p my/godot-lsp-process))
+              (file buffer-file-name)
+              (root (process-get my/godot-lsp-process 'root))
+              ((string-prefix-p root (expand-file-name file))))
+    (unless (seq-some (lambda (b)
+                        (and (not (eq b (current-buffer)))
+                             (buffer-file-name b)
+                             (string-prefix-p root (expand-file-name (buffer-file-name b)))))
+                      (buffer-list))
+      (my/godot-lsp-stop))))
+
+(add-hook 'kill-buffer-hook #'my/godot-lsp-maybe-stop-h)
+
+;; Dialogue Manager v4.3 syntax: a small derived mode, no package. Lint and
+;; per-speaker counts live in the game template (tools/dialogue_lint.py) so CI
+;; and Emacs share one implementation; see `SPC G L' / `SPC G w'.
+(defconst dialogue-manager--speaker-blocklist
+  "\\`\\(?:\\(?:el\\)?if\\|else\\|match\\|when\\|while\\|import\\|set\\|do!?\\)\\_>\\|[=<>()\"]"
+  "A \"Name:\" prefix matching this is a condition or code, not a speaker.")
+
+(defconst dialogue-manager--speaker-re
+  "^[ \t]*\\(?:|[ \t]*\\)?\\([^:\n#~=$%[-][^:\n]*?\\):[ \t]"
+  "A character line, `Name: text', or a simultaneous one, `| Name: text'.")
+
+(defun dialogue-manager--match-speaker (limit)
+  "Font-lock matcher: the next speaker name before LIMIT."
+  (let (found)
+    (while (and (not found)
+                (re-search-forward dialogue-manager--speaker-re limit t))
+      (unless (string-match-p dialogue-manager--speaker-blocklist
+                              (match-string 1))
+        (setq found t)))
+    found))
+
+(defconst dialogue-manager-font-lock-keywords
+  `(("^[ \t]*\\(##.*\\)" 1 font-lock-doc-face)        ; translator note
+    ("^[ \t]*\\(#.*\\)" 1 font-lock-comment-face)
+    ("[ \t]\\(##[ \t].*\\)$" 1 font-lock-doc-face)     ; trailing translator note
+    ("\\[#ai-draft\\]" 0 font-lock-warning-face)      ; unreviewed AI text
+    ("^[ \t]*\\(~\\)[ \t]+\\([^ \t\n]+\\)"
+     (1 font-lock-keyword-face) (2 font-lock-function-name-face))
+    ("\\(=><?\\)[ \t]*\\(?:\\(END!?\\)[ \t]*$\\|\\([^ \t\n]+\\)\\)"
+     (1 font-lock-keyword-face)
+     (2 font-lock-constant-face nil t)
+     (3 font-lock-function-name-face nil t))
+    ("^[ \t]*\\(import\\)[ \t]+\\(\"[^\"\n]*\"\\)[ \t]+\\(as\\)[ \t]+\\([[:alnum:]_]+\\)"
+     (1 font-lock-keyword-face) (2 font-lock-string-face)
+     (3 font-lock-keyword-face) (4 font-lock-variable-name-face))
+    ("^[ \t]*\\(\\(?:el\\)?if\\|else\\|match\\|when\\|while\\)\\_>"
+     1 font-lock-keyword-face)
+    ("^[ \t]*\\(\\$>>?\\|set\\|do!?\\)[ \t]" 1 font-lock-preprocessor-face)
+    ("^[ \t]*\\(%[0-9]*\\)[ \t]" 1 font-lock-builtin-face)  ; random line
+    ("^[ \t]*\\(-\\)[ \t]" 1 font-lock-builtin-face)        ; response
+    (dialogue-manager--match-speaker 1 font-lock-variable-name-face)
+    ("\\[ID:[^]\n]*\\]" . font-lock-constant-face)
+    ("\\[#[^]\n]*\\]" . font-lock-type-face)
+    ("\\[\\[[^]\n]*\\]\\]" . font-lock-string-face)       ; [[a|b|c]]
+    ("\\[/?\\(?:if\\|else\\|do!?\\|set\\|wait\\|speed\\|next\\|signal\\)\\_>[^]\n]*\\]"
+     . font-lock-keyword-face)
+    ("{{[^}\n]*}}" . 'font-lock-variable-use-face))
+  "Font-lock for `dialogue-manager-mode'.")
+
+(defun dialogue-manager--jump-target ()
+  "The cue this line jumps to, or the symbol at point."
+  (save-excursion
+    (beginning-of-line)
+    (if (re-search-forward "=><?[ \t]*\\([^ \t\n]+\\)" (line-end-position) t)
+        (match-string-no-properties 1)
+      (thing-at-point 'symbol t))))
+
+(defun dialogue-manager--import-file (alias)
+  "File imported in this buffer as ALIAS, resolving res:// to the game root."
+  (save-excursion
+    (goto-char (point-min))
+    (unless (re-search-forward
+             (format "^[ \t]*import[ \t]+\"res://\\([^\"\n]+\\)\"[ \t]+as[ \t]+%s\\_>"
+                     (regexp-quote alias))
+             nil t)
+      (user-error "No import named %s" alias))
+    (let ((root (or (locate-dominating-file default-directory "project.godot")
+                    (user-error "No project.godot above %s" default-directory))))
+      (expand-file-name (match-string-no-properties 1) root))))
+
+(declare-function xref-push-marker-stack "xref")
+
+(defun dialogue-manager-jump-to-cue (cue)
+  "Jump to CUE: the target of this line's `=>' / `=><', or the symbol at point.
+`alias/cue' follows an `import ... as alias' into that file."
+  (interactive (list (or (dialogue-manager--jump-target)
+                         (user-error "No cue at point"))))
+  (when (member cue '("END" "END!"))
+    (user-error "%s ends the conversation" cue))
+  (let ((buf (current-buffer)) pos)
+    (when (string-match "\\`\\([^/]+\\)/\\(.+\\)\\'" cue)
+      (setq buf (find-file-noselect
+                 (dialogue-manager--import-file (match-string 1 cue)))
+            cue (match-string 2 cue)))
+    (with-current-buffer buf
+      (save-excursion
+        (goto-char (point-min))
+        (when (re-search-forward
+               (format "^[ \t]*~[ \t]+%s[ \t]*$" (regexp-quote cue)) nil t)
+          (setq pos (line-beginning-position)))))
+    (unless pos (user-error "No cue named %s" cue))
+    (require 'xref)
+    (xref-push-marker-stack)
+    (pop-to-buffer-same-window buf)
+    (goto-char pos)))
+
+(defun dialogue-manager--spoken-words (line)
+  "Number of player-facing words on LINE: 0 for code, cues and comments."
+  (if (string-match-p
+       "\\`[ \t]*\\(?:$\\|#\\|~\\|=>\\|import\\_>\\|\\(?:el\\)?if\\_>\\|else\\_>\\|match\\_>\\|when\\_>\\|while\\_>\\|\\$>\\|set[ \t]\\|do!?[ \t]\\)"
+       line)
+      0
+    (let ((s line))
+      (setq s (replace-regexp-in-string "[ \t]##.*\\'" "" s)
+            s (replace-regexp-in-string "=><?.*\\'" "" s)
+            ;; [[a|b|c]] says one of them: count the first.
+            s (replace-regexp-in-string "\\[\\[\\([^]|\n]*\\)[^]\n]*\\]\\]" "\\1" s)
+            s (replace-regexp-in-string "\\[[^]\n]*\\]\\|{{[^}\n]*}}" "" s)
+            s (replace-regexp-in-string
+               "\\`[ \t]*\\(?:%[0-9]*[ \t]+\\)?\\(?:-[ \t]+\\)?\\(?:|[ \t]*\\)?" "" s))
+      (when (and (string-match "\\`\\([^:\n]+?\\):[ \t]" s)
+                 (not (string-match-p dialogue-manager--speaker-blocklist
+                                      (match-string 1 s))))
+        (setq s (substring s (match-end 0))))
+      (seq-count (lambda (w) (string-match-p "[[:alnum:]]" w))
+                 (split-string s)))))
+
+(defun dialogue-manager-word-count (beg end)
+  "Count player-facing words between BEG and END (region, else buffer).
+Per-speaker counts: `SPC G w', which runs the template's lint with --words."
+  (interactive (if (use-region-p)
+                   (list (region-beginning) (region-end))
+                 (list (point-min) (point-max))))
+  (let ((n (apply #'+ (mapcar #'dialogue-manager--spoken-words
+                              (split-string (buffer-substring-no-properties beg end)
+                                            "\n")))))
+    (when (called-interactively-p 'interactive)
+      (message "%d words of dialogue" n))
+    n))
+
+(define-derived-mode dialogue-manager-mode text-mode "Dialogue"
+  "Major mode for Godot Dialogue Manager (v4.3) `.dialogue' files."
+  (setq-local comment-start "# "
+              comment-start-skip "#+[ \t]*"
+              font-lock-defaults '(dialogue-manager-font-lock-keywords t)
+              imenu-generic-expression '((nil "^[ \t]*~[ \t]+\\([^ \t\n]+\\)" 1))
+              indent-tabs-mode t))      ; Dialogue Manager indents with tabs
+
+(add-to-list 'auto-mode-alist '("\\.dialogue\\'" . dialogue-manager-mode))
+
+(set-lookup-handlers! 'dialogue-manager-mode
+  :definition #'dialogue-manager-jump-to-cue)
+
+(map! :localleader
+      :map dialogue-manager-mode-map
+      :desc "Jump to cue" "j" #'dialogue-manager-jump-to-cue
+      :desc "Word count"  "w" #'dialogue-manager-word-count)
+
+(defun my/godot-dialogue-lint (&optional words)
+  "Lint the current game's dialogue; with WORDS, count words per speaker."
+  (interactive "P")
+  (my/godot--compile (concat "python3 tools/dialogue_lint.py"
+                             (when words " --words"))))
+
+(defconst my/godot-context-tags
+  '("@godot" "@blender" "@writing" "@art" "@audio" "@playtest")
+  "GTD context tags for game work (ADR-051).")
+
+(setq vulpea-db-sync-directories
+      (append (if (boundp 'vulpea-db-sync-directories)
+                  vulpea-db-sync-directories
+                (list org-directory))
+              (my/godot-design-dirs)))
+
+(after! org
+  (let ((dirs (my/godot-design-dirs)))
+    (setq org-agenda-files (append org-agenda-files dirs))
+    (when-let* ((tasks (seq-filter #'file-exists-p
+                                   (mapcar (lambda (d) (expand-file-name "tasks.org" d))
+                                           dirs))))
+      (add-to-list 'org-refile-targets `(,tasks :maxlevel . 2) t)))
+
+  (dolist (tag my/godot-context-tags)
+    (add-to-list 'org-tag-alist (list tag) t))
+
+  (setq org-capture-templates
+        (append
+         org-capture-templates
+         `(("G" "Game")
+           ("Gp" "Playtest session" entry
+            (file ,(lambda () (my/godot-design-file "playtests.org")))
+            ,(concat "* TODO Playtest: %^{Tester} on %^{Build} :playtest:\n"
+                     ":PROPERTIES:\n:TESTER: %\\1\n:BUILD: %\\2\n:END:\n%U\n"
+                     "** Goals\n%?\n** Observations\n** Actions\n")
+            :empty-lines 1)
+           ("Gb" "Bug" entry
+            (file+headline ,(lambda () (my/godot-design-file "tasks.org")) "Bugs")
+            "* TODO %? :bug:\n%U\n%a" :empty-lines 1)
+           ("Gj" "Devlog entry" entry
+            (file+olp+datetree ,(lambda () (my/godot-design-file "devlog.org")))
+            "* %?\n%U"))))
+
+  ;; Settings are evaluated when the view is built, so the game list is fresh.
+  (add-to-list
+   'org-agenda-custom-commands
+   `("g" "Game development — weekly review"
+     ((tags "project+DEADLINE<>\"\"/-DONE-REJECTED"
+            ((org-agenda-overriding-header "Milestones")
+             (org-agenda-sorting-strategy '(deadline-up))))
+      ,@(mapcar (lambda (tag)
+                  `(tags-todo ,(concat tag "/TODO|IN-PROGRESS")
+                              ((org-agenda-overriding-header
+                                ,(concat "Next actions " tag)))))
+                my/godot-context-tags)
+      (todo "BLOCKED" ((org-agenda-overriding-header "Blocked")))
+      (tags-todo "playtest/TODO"
+                 ((org-agenda-overriding-header "Playtests to triage"))))
+     ((org-agenda-files (my/godot-design-dirs))))
+   t))
+
+(defvar my/godot-template-repo "git@github.com:Meta-James/godot-template.git"
+  "Remote template for `my/godot-new-game'.")
+
+(defvar my/godot-template-local (expand-file-name "~/src/godot-template/")
+  "Local template checkout, preferred over `my/godot-template-repo'.")
+
+(defun my/godot--run (program &rest args)
+  "Run PROGRAM with ARGS synchronously; signal an error with its output on failure."
+  (with-temp-buffer
+    (let ((status (apply #'call-process program nil t nil args)))
+      (unless (eql status 0)
+        (error "%s %s failed (%s): %s" program (string-join args " ")
+               status (string-trim (buffer-string)))))))
+
+(defun my/godot-new-game (dir name)
+  "Scaffold game NAME in DIR under `my/godot-games-root' from the template."
+  (interactive
+   (let ((dir (read-string "Game directory (under ~/games): ")))
+     (list dir (read-string "Project name: "
+                            (capitalize (replace-regexp-in-string "[-_]" " " dir))))))
+  (unless (string-match-p "\\`[A-Za-z0-9][A-Za-z0-9_-]*\\'" dir)
+    (user-error "Directory name: letters, digits, - and _ only"))
+  (let ((dest (expand-file-name dir my/godot-games-root)))
+    (when (file-exists-p dest) (user-error "%s already exists" dest))
+    (make-directory my/godot-games-root t)
+    (my/godot--run "git" "clone"
+                   (if (file-directory-p my/godot-template-local)
+                       my/godot-template-local
+                     my/godot-template-repo)
+                   dest)
+    (delete-directory (expand-file-name ".git" dest) t)
+    (let ((default-directory (file-name-as-directory dest)))
+      (my/godot--run "bash" "scripts/init-project.sh" name)
+      (my/godot--run "git" "init")
+      (my/godot--run "git" "lfs" "install" "--local")
+      ;; The template's CI can't see `gamedev-pins', so the pin drift check
+      ;; lives here: template `.godot-version' vs. the installed engine.
+      (let ((want (string-trim (with-temp-buffer
+                                 (insert-file-contents ".godot-version")
+                                 (buffer-string))))
+            (have (and (executable-find "godot")
+                       (car (process-lines "godot" "--version")))))
+        (unless (and have (string-prefix-p (concat want ".") have))
+          (display-warning 'godot
+                           (format "Template pins Godot %s, installed is %s"
+                                   want (or have "none"))))))
+    (find-file (expand-file-name "design/gdd.org" dest))
+    (message "Scaffolded %s; reload for it to join the agenda and Vulpea" dest)))
+
+(map! :leader
+      (:prefix ("G" . "game dev")
+       :desc "New game from template"  "n" #'my/godot-new-game
+       :desc "Open GDD"                "g" (cmd! (find-file (my/godot-design-file "gdd.org")))
+       :desc "Design directory"        "d" (cmd! (dired (my/godot-design-file "")))
+       :desc "Game agenda"             "a" (cmd! (org-agenda nil "g"))
+       :desc "Capture playtest"        "p" (cmd! (org-capture nil "Gp"))
+       :desc "Capture bug"             "b" (cmd! (org-capture nil "Gb"))
+       :desc "Capture devlog entry"    "j" (cmd! (org-capture nil "Gj"))
+       :desc "Open in Godot editor"    "e" #'my/godot-editor
+       :desc "Run project"             "r" #'my/godot-run
+       :desc "Run current scene"       "s" #'my/godot-run-scene
+       :desc "Toggle headless LSP"     "l" #'my/godot-lsp-toggle
+       :desc "Open Blender"            "B" (cmd! (my/godot--spawn "blender" "blender"))
+       :desc "Run GdUnit4 tests"       "t" #'my/godot-test
+       :desc "Lint dialogue"           "L" #'my/godot-dialogue-lint
+       :desc "Word counts per speaker" "w" (cmd! (my/godot-dialogue-lint t))
+       :desc "Publish with butler"     "P" #'my/godot-publish))
+
+(after! gptel
+  (setf (alist-get 'voice gptel-directives)
+        "You are a narrative editor. The context holds a lore note for each speaker. For each line of the following Godot Dialogue Manager dialogue, check it against its speaker's voice, vocabulary, knowledge and relationships as the lore note describes them. List every line that is out of character, with the line, the reason, and a suggested in-voice rewrite. Do not change lines that are fine.")
+  (setf (alist-get 'lore gptel-directives)
+        "You are a continuity editor. The context holds this game's lore notes. Check the following text against them for contradictions in names, places, dates, events, rules of the world and what each character knows. List each inconsistency with the conflicting lore citation. Say so plainly if there are none. Do not invent lore.")
+  (setf (alist-get 'barks gptel-directives)
+        "Write 8 short variants of the following game bark (an ambient one-line utterance), keeping the speaker's voice and the bark's intent and length. Output them as Godot Dialogue Manager lines in the form `Speaker: text [#ai-draft]`, one per line, with nothing else.")
+  (setf (alist-get 'gdd-critique gptel-directives)
+        "You are a senior game designer reviewing a game design document section. Critique it for: a clear player fantasy and core loop; unstated assumptions; scope a solo developer can ship; missing failure states, edge cases and onboarding; and conflicts with the rest of the design. Give a prioritised list of concrete problems and questions. Do not rewrite the document.")
+  (setf (alist-get 'balance-critique gptel-directives)
+        "You are a game balance analyst. The following is a balance table (an Org table or CSV of stats, costs, rates or curves). Identify dominant or useless options, degenerate combinations, discontinuities and outliers in the progression, and values that break the stated design intent. Show the arithmetic behind each finding and suggest specific numeric changes."))
+
+(use-package! po-mode
+  :mode "\\.pot?\\'")
+
 (defvar +my/external-state-checks
   '("firefox-chrome-install" "desktop-install")
   "Scripts in ~/.local/bin run with `--check' by `+my/external-state-check-h'.

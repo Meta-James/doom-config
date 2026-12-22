@@ -1519,63 +1519,59 @@ this one.
 
 Lane B can be written before Godot is installed. Its live checks wait for 8.5.
 
-** TODO 8.1 Install layer (lane A)
-- [ ] Choose the exact Godot 4.7.x patch: the newest one on which GdUnit4
-      v6.2.x passes headless. Record it, with its SHA-512, in =gamedev-pins=.
-- [ ] Record Blender 5.2.x LTS and its SHA-256 in =gamedev-pins=.
-- [ ] Write =godot-install= and =blender-install=: download, verify, unpack to
-      =~/.local/opt/<tool>/<ver>/=, symlink, write a =.desktop= entry, and
-      support =--check=.
-- [ ] System installs, each confirmed when made: =uv=, =git-lfs=, =gettext=,
-      =pipx install "gdtoolkit==4.*"=, and =fake-bpy-module-5.2=.
-- [ ] Set the Blender path in Godot's Editor Settings. This is documented
-      external state.
+** DONE 8.1 Install layer (lane A)
+CLOSED: [2026-12-22 Tue]
+- [X] Godot 4.7.2 (no 4.7.3 exists). GdUnit4 v6.2.3 passes headless on it,
+      locally and in CI, so the pin is confirmed.
+- [X] Blender 5.2.6 LTS. Its tarball layout matched what the script assumes.
+- [X] =godot-install= and =blender-install= written, tangled, run, and
+      =--check= is clean.
+- [X] =uv= 0.14.0 and gdtoolkit 4.8.0 installed via pipx. The bpy stubs are
+      in a uv venv at =~/.local/share/venvs/bpy-stubs=, because pipx refuses a
+      package that ships no executables.
+- [ ] =sudo apt install git-lfs gettext=. Needs James's password, so it has
+      to be run by hand. =SPC G n= calls =git lfs install=, so this blocks
+      scaffolding.
+- [ ] Set the Blender path in Godot's Editor Settings (external state).
 
-** TODO 8.2 Emacs integration (lane B)
-- [ ] Add =(gdscript +lsp +tree-sitter)= to the =init.el= block, and install
-      the gdscript tree-sitter grammar.
-- [ ] Extend dape's =godot= config to =gdscript-ts-mode=, and rebind
-      =SPC m d= to dape.
-- [ ] Headless LSP start/stop, with cleanup on the last buffer kill.
-- [ ] =dialogue-manager-mode=: font-lock, imenu over cues, jump to target,
-      lint, and word counts. One runnable self-check for the lint.
-- [ ] Game repo discovery (=~/games/*/design/=), feeding agenda files, refile
-      targets and Vulpea's index.
-- [ ] Capture templates (playtest, bug, devlog), context tags, and the "game"
-      agenda view.
-- [ ] =SPC G= prefix per ADR-051, with the local-leader additions.
-- [ ] gptel directives: voice, lore, barks, GDD critique, balance critique.
-- [ ] Add =po-mode=.
-- [ ] Add the "Agent setup: Godot projects" blurb.
+** DONE 8.2 Emacs integration (lane B)
+CLOSED: [2026-12-22 Tue]
+Merged in =3200abc=. The gdscript tree-sitter grammar was installed from
+PrestonKnopp/tree-sitter-gdscript at =v6.1.0= into
+=~/.config/emacs/.local/etc/tree-sitter/=. Doom's module provides no recipe for
+it. Deviations from the brief: the section sits before =* Package
+declarations=, not before =* Shell layer= (which would have tangled into
+=init.el=). The lint lives in the template, and only one headless LSP runs at a
+time because the port is shared.
 
-** TODO 8.3 Template repository (lane C)
-- [ ] Create =Meta-James/godot-template=. This is outward-facing, so confirm
-      it first.
-- [ ] =project.godot=, =.gitignore=, an LFS =.gitattributes=, and the
-      =locale/= POT/PO skeleton.
-- [ ] Addons pinned by tag and checksum: GdUnit4, Dialogue Manager, godot-ai.
-- [ ] =design/= skeleton: one-pager, GDD, a =tasks.org= with milestones,
-      playtests, devlog, and =lore/=.
-- [ ] =CLAUDE.md=, =AGENTS.md=, an =.mcp.json= with godot-ai and
-      mcp-for-blender (safe mode, telemetry off), and four skills.
-- [ ] CI. On push: gdlint, gdformat, GdUnit4 and the dialogue lint. On a tag:
-      exports, plus a butler job that is off by default. Add a check that the
-      template's pins match =gamedev-pins=.
+** DONE 8.3 Template repository (lane C)
+CLOSED: [2026-12-22 Tue]
+=Meta-James/godot-template= (private), =18e2ad1= then the CI fix =ca8a2cf=. CI is
+green: lint, the dialogue lint's own tests, and GdUnit4 headless. GdUnit4 v6
+needs =--ignoreHeadlessMode= in CI (see the troubleshooting entry). The pin
+drift check moved to =SPC G n=, because the template's CI cannot read this
+repository. The Aseprite MCP runs from a checkout pinned to =a7cda6a=, located
+by =ASEPRITE_MCP_DIR=, because it publishes no release.
 
-** TODO 8.4 Documentation (lane D)
-- [ ] Cheatsheet rows for =SPC G= and the =SPC m= additions.
-- [ ] Add a game-design workflow to =docs/ai/workflows.org=, and the matching
-      keys to =docs/ai/keybindings.org=.
-- [ ] Add the new binaries and Godot-side external state to the inventory.
-- [ ] Point =AGENTS.md= at the agent setup blurb.
+** DONE 8.4 Documentation (lane D)
+CLOSED: [2026-12-22 Tue]
+- [X] Cheatsheet, workflows, keybindings, inventory, troubleshooting.
+- [X] AGENTS.md pointer, added during the merge.
 
 ** TODO 8.5 Integration and live verification
-- [ ] Merge A, then B, then D. Run =doom sync= and =doom doctor=, which must
-      come back clean.
-- [ ] Run =godot-install= and =blender-install=, then add context7 globally.
-- [ ] Scaffold a test game with =SPC G n= and work through ADR-051's
-      Validation list.
-- [ ] Update ADR-051 =:STATUS:= and its LOGBOOK.
+- [X] Merged, synced twice, and =doom doctor= is clean apart from the standing
+      false warning. Before gdtoolkit was installed it also warned that
+      gdformat was missing.
+- [X] Godot and Blender installed. context7 4.9.19 added at user scope and
+      connected.
+- [X] The headless LSP listens on 6005 within about 8 seconds. In a scratch
+      copy of the template: gdlint, gdformat and the dialogue lint are clean,
+      and GdUnit4 passes.
+- [ ] Needs James at the desk: restart Emacs, run the apt line, set Godot's
+      external-editor and Blender-path settings, run =SPC G n=, then work
+      through the rest of ADR-051's Validation list (dape breakpoint, capture
+      and agenda, PO round trip, and the MCPs in claude-code-ide).
+- [ ] Update ADR-051 =:STATUS:= once that is done.
 
 ** TODO 8.6 Aseprite (accepted 2026-12-22)
 Primary pixel editor. It is a one-time purchase of about US$20 (confirm on

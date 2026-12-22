@@ -9425,9 +9425,18 @@ the tangled file.
 * ADR-051: Godot game development — Emacs as the code, text and planning half of a pinned, replicable Godot 4 + Blender stack
 :PROPERTIES:
 :ID:       adr-godot-gamedev
-:STATUS:   Accepted 2026-12-22, not yet implemented
+:STATUS:   Implemented 2026-12-22; interactive validation pending
 :DATE:     2026-12-22
 :LOGBOOK:
+- 2026-12-22 Implemented and partly live-verified (=3200abc=). Godot 4.7.2
+  confirmed as the pin: GdUnit4 v6.2.3 passes headless on it, locally and in
+  the template's CI. CI needs =--ignoreHeadlessMode= for v6. Blender 5.2.6,
+  gdtoolkit 4.8.0, =uv=, the bpy stubs (in a uv venv, since pipx refuses
+  them), the gdscript grammar =v6.1.0= and context7 4.9.19 are all installed.
+  =doom doctor= is clean. The headless LSP serves port 6005. The template is
+  =Meta-James/godot-template= (private), with green CI. Still open: the apt
+  line (=git-lfs=, =gettext=, which needs sudo), the Godot-side editor
+  settings, and the interactive half of Validation.
 - 2026-12-22 Amended before implementation: the dialogue lint and the
   per-speaker word counts move out of Emacs into the game template, as
   =tools/dialogue_lint.py= (stdlib Python). =SPC G L=, =SPC G w= and CI all run

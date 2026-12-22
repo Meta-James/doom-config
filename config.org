@@ -6384,5 +6384,12 @@ made, per AGENTS.md; neither script installs them, for the reason
   PO files.
 - =uv= -- runs godot-ai (the Godot MCP) per game repository.
 - =pipx install "gdtoolkit==4.*"= -- =gdformat= and =gdlint=.
-- =fake-bpy-module-5.2= in a pipx-managed venv -- =bpy= stubs for pyright. Its
-  minor version tracks the Blender pin above.
+- =fake-bpy-module-5.2= in a uv venv, =~/.local/share/venvs/bpy-stubs=
+  (=uv venv= then =uv pip install --python ...=). pipx refuses it because it
+  ships no executables. For a Blender script directory, point pyright at it
+  with =extraPaths= in =pyrightconfig.json=. Its minor version tracks the
+  Blender pin above.
+- The gdscript tree-sitter grammar, PrestonKnopp/tree-sitter-gdscript at
+  =v6.1.0=, installed into =~/.config/emacs/.local/etc/tree-sitter/= through
+  =treesit-install-language-grammar= with an explicit source. Doom's module
+  ships no recipe for it.
