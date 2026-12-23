@@ -237,4 +237,16 @@ scheduled or scoped yet.
   [[id:project-browser-integration][PROJECT.org]]; stage 1 is debt from the
   chrome work and is worth doing whether or not the rest is ever scheduled.
 - Notifications and desktop integration
-- Reproducible machine provisioning
+- Mail on the desktop — decided 2026-12-22: the desktop gets the mail layer too,
+  not only the laptop. It follows the =pass= rebuild
+  ([[id:adr-credential-backup-enforced][ADR-048]]). How =~/.mbsyncrc= and
+  =~/.msmtprc= are guarded is still open
+  ([[id:adr-credential-state-guard][ADR-038]]).
+- Reproducible machine provisioning — already planned in
+  =~/Documents/computer-upgrades=: this desktop moves from Ubuntu to NixOS with
+  Hyprland, through a shared flake that also covers the laptop. Its ticket 05
+  (Emacs as the desktop shell, Wayland, PGTK) and ADR-0004 (moving this
+  repository to Codeberg) land here. James said on 2026-12-22 that a separate new
+  machine would be a Raspberry Pi, also on NixOS; it would be a third host, on
+  aarch64. This configuration's =apt= steps and downloaded binaries don't carry
+  over to any of them.
