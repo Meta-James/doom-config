@@ -211,7 +211,7 @@ existing GTD agenda.
 | 8.3 Template repository (lane C) | Done | =Meta-James/godot-template= |
 | 8.4 Documentation (lane D) | Done | cheatsheet, keybindings, workflows, inventory |
 | 8.5 Integration and live verification | Done | ADR-051 Validation checklist |
-| 8.6 Aseprite | Not started | Steam install, wizard path, =ASEPRITE_MCP_DIR= |
+| 8.6 Aseprite | Done | Steam install, =aseprite= link, =ASEPRITE_MCP_DIR= |
 
 * Future phases (named, not implemented)
 :PROPERTIES:

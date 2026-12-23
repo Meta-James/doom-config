@@ -1492,7 +1492,8 @@ verification. Track progress here, follow the commands there.
   - [ ] If the passphrase is remembered, decrypt it once to see what it held,
     then either re-enter that into =pass= or delete the file. Not blocking.
 
-* TODO Phase 8 — Godot game development
+* DONE Phase 8 — Godot game development
+CLOSED: [2026-12-22 Tue]
 :PROPERTIES:
 :ID:       project-phase-8
 :EFFORT:   16h
@@ -1591,7 +1592,8 @@ CLOSED: [2026-12-22 Tue]
 - Not separately checked: refiling an Inbox item into a game's =tasks.org=,
   and games in the weekly review.
 
-** TODO 8.6 Aseprite (accepted 2026-12-22)
+** DONE 8.6 Aseprite (accepted 2026-12-22)
+CLOSED: [2026-12-22 Tue]
 Primary pixel editor. It is a one-time purchase of about US$20 (confirm on
 aseprite.org) and not a subscription. Pixelorama is dropped.
 
@@ -1603,5 +1605,9 @@ aseprite.org) and not a subscription. Pixelorama is dropped.
       =.mcp.json=. Both default to the =aseprite= command, so no path is set.
 - [X] aseprite-mcp cloned at =a7cda6a= to =~/src/aseprite-mcp=, and
       =ASEPRITE_MCP_DIR= set for Emacs and =~/.bashrc=.
-- [ ] Import a sprite in Godot with Aseprite Wizard.
-- [ ] Use the aseprite MCP from a game's Claude session.
+- [X] Sprite import: a hand-drawn 32x32 =test.aseprite= imported as
+      SpriteFrames and loaded back with one frame, in headless Godot on a
+      scratch copy of a game. A new file starts on "Aseprite (No Import)";
+      choose "Aseprite SpriteFrames" in the Import tab.
+- [X] Aseprite MCP: a Claude session using the game's own =.mcp.json= entry
+      drew and saved a 16x16 sprite, checked by exporting it to PNG.

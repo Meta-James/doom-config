@@ -9425,9 +9425,12 @@ the tangled file.
 * ADR-051: Godot game development — Emacs as the code, text and planning half of a pinned, replicable Godot 4 + Blender stack
 :PROPERTIES:
 :ID:       adr-godot-gamedev
-:STATUS:   Implemented and live-verified 2026-12-22; Aseprite (8.6) pending
+:STATUS:   Implemented and live-verified 2026-12-22
 :DATE:     2026-12-22
 :LOGBOOK:
+- 2026-12-22 Aseprite verified: 1.3.18.7 from Steam, a sprite imported by
+  Aseprite Wizard in headless Godot, and a sprite drawn through aseprite-mcp
+  from a Claude session.
 - 2026-12-22 Live-verified: scaffolding, Godot to Emacs, LSP, a dape
   breakpoint, GdUnit4, the dialogue lint, capture and agenda, the translation
   round trip, and godot-ai, mcp-for-blender and context7 from a game's Claude
