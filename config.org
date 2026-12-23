@@ -2538,6 +2538,10 @@ several features with =false=. Asking for one anyway logs "Method not found",
 which =textDocument/codeAction= did on every idle moment. Dropping the =nil=
 entries before any buffer opens makes them read as unsupported.
 
+Godot also announces its built-in classes with a =gdscript/capabilities=
+notification of its own. Nothing here uses it, so it is ignored instead of
+logging "Unknown notification" on every connection.
+
 #+begin_src emacs-lisp
 (defun my/godot-lsp-drop-declined-h (workspace)
   "Remove the capabilities Godot declined from WORKSPACE."
@@ -2549,7 +2553,9 @@ entries before any buffer opens makes them read as unsupported.
 
 (after! lsp-gdscript
   (setf (lsp--client-initialized-fn (gethash 'gdscript lsp-clients))
-        #'my/godot-lsp-drop-declined-h))
+        #'my/godot-lsp-drop-declined-h)
+  (puthash "gdscript/capabilities" #'ignore
+           (lsp--client-notification-handlers (gethash 'gdscript lsp-clients))))
 #+end_src
 
 *** Debugging: dape instead of the Godot 3 debugger

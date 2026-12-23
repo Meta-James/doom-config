@@ -2270,7 +2270,9 @@ agenda is being drawn. Authorizing is a user-initiated act: do it once via
 
 (after! lsp-gdscript
   (setf (lsp--client-initialized-fn (gethash 'gdscript lsp-clients))
-        #'my/godot-lsp-drop-declined-h))
+        #'my/godot-lsp-drop-declined-h)
+  (puthash "gdscript/capabilities" #'ignore
+           (lsp--client-notification-handlers (gethash 'gdscript lsp-clients))))
 
 (after! dape
   (setf (plist-get (alist-get 'godot dape-configs) 'modes)
