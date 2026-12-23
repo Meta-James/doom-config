@@ -2558,6 +2558,16 @@ logging "Unknown notification" on every connection.
            (lsp--client-notification-handlers (gethash 'gdscript lsp-clients))))
 #+end_src
 
+*** Aseprite MCP
+
+The template's =.mcp.json= finds the server through =ASEPRITE_MCP_DIR=. Emacs
+started from the desktop never reads =~/.bashrc=, so it is set here as well.
+Setup is under "State outside this repository".
+
+#+begin_src emacs-lisp
+(setenv "ASEPRITE_MCP_DIR" (expand-file-name "~/src/aseprite-mcp"))
+#+end_src
+
 *** Debugging: dape instead of the Godot 3 debugger
 
 Doom's module binds =SPC m d= to gdscript-mode's own debugger, which speaks
@@ -3855,6 +3865,10 @@ export PATH=/opt/gcc-arm-none-eabi-9-2020-q2-update-x86_64-linux/gcc-arm-none-ea
 
 # Created by `pipx` on 2026-03-17 02:46:32
 export PATH="$PATH:/home/james/.local/bin"
+
+# Where a game's .mcp.json finds the Aseprite MCP server. Emacs sets its own
+# copy, for Claude sessions it starts (config.org, "Aseprite MCP").
+export ASEPRITE_MCP_DIR="$HOME/src/aseprite-mcp"
 #+end_src
 
 *** Language toolchains on PATH
@@ -6529,8 +6543,19 @@ defaults, recorded because the Emacs side's LSP and dape configurations
 assume them. The Blender path points at the symlink, not a version
 directory, so a =blender-install= bump needs no change in Godot.
 
-Aseprite's path in the Aseprite Wizard addon is the same kind of state:
-=~/.local/share/Steam/steamapps/common/Aseprite/aseprite= (Steam install).
+Aseprite is installed by Steam, in whichever library was chosen
+(=/data2/SteamLibrary= on the desktop). One link puts it on =$PATH= as
+=aseprite=, which is what both Aseprite Wizard and the aseprite MCP default to,
+so neither needs a path:
+
+: ln -s /data2/SteamLibrary/steamapps/common/Aseprite/aseprite ~/.local/bin/aseprite
+
+The aseprite MCP publishes no release, so it runs from a checkout at the
+reviewed commit. It runs with the user's full permissions and has no safe mode:
+
+: git clone https://github.com/diivi/aseprite-mcp ~/src/aseprite-mcp
+: git -C ~/src/aseprite-mcp checkout --detach a7cda6a
+: uv --directory ~/src/aseprite-mcp sync --no-dev
 
 The Blender MCP needs an add-on inside Blender. Open and close Blender once so
 its config directory exists, then install the version the template's

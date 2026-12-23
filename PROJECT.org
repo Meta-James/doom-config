@@ -1597,14 +1597,11 @@ aseprite.org) and not a subscription. Pixelorama is dropped.
 
 - [X] Bought 2026-12-22 as a Steam key, redeemed. Steam is the install path,
       so Aseprite updates automatically and is not pinned in =gamedev-pins=.
-      The binary lives under =~/.local/share/Steam/steamapps/common/Aseprite/=,
-      which is the =ASEPRITE_PATH= the template's aseprite MCP entry expects.
-- [ ] (superseded) James buys it, preferably on aseprite.org. The direct build can be
-      pinned; Steam is fine if you'd rather have automatic updates. Building
-      from source is the free fallback (needs Skia, CMake and Ninja).
-- [ ] If it was bought directly, record its version and checksum in
-      =gamedev-pins=, and install it to =~/.local/opt/aseprite/<ver>/= the
-      same way as the other tools.
-- [ ] Set Aseprite's path in Aseprite Wizard (external state, documented).
-- [ ] Lane C: Aseprite Wizard is one of the pinned addons, and
-      diivi/aseprite-mcp goes in the template's =.mcp.json=.
+      Installed in =/data2/SteamLibrary= (1.3.18.7 on 2026-12-22), and linked
+      as =~/.local/bin/aseprite=.
+- [X] Aseprite Wizard is a pinned addon and aseprite-mcp is in the template's
+      =.mcp.json=. Both default to the =aseprite= command, so no path is set.
+- [X] aseprite-mcp cloned at =a7cda6a= to =~/src/aseprite-mcp=, and
+      =ASEPRITE_MCP_DIR= set for Emacs and =~/.bashrc=.
+- [ ] Import a sprite in Godot with Aseprite Wizard.
+- [ ] Use the aseprite MCP from a game's Claude session.

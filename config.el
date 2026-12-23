@@ -2274,6 +2274,8 @@ agenda is being drawn. Authorizing is a user-initiated act: do it once via
   (puthash "gdscript/capabilities" #'ignore
            (lsp--client-notification-handlers (gethash 'gdscript lsp-clients))))
 
+(setenv "ASEPRITE_MCP_DIR" (expand-file-name "~/src/aseprite-mcp"))
+
 (after! dape
   (setf (plist-get (alist-get 'godot dape-configs) 'modes)
         '(gdscript-mode gdscript-ts-mode)))
